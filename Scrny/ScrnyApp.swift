@@ -10,8 +10,15 @@ import SwiftUI
 @main
 struct ScrnyApp: App {
     var body: some Scene {
-        WindowGroup {
-            ContentView()
+        MenuBarExtra("Scrny", systemImage: "globe") {
+            Button("Hello, World!") {
+                // Simple interaction placeholder
+            }
+            Divider()
+            Button("Quit Scrny") {
+                NSApplication.shared.terminate(nil)
+            }
+            .keyboardShortcut("q")
         }
     }
 }
