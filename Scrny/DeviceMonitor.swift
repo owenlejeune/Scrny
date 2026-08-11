@@ -95,6 +95,22 @@ class DeviceMonitor: ObservableObject {
         if opts.stayAwake { args.append("--stay-awake") }
         if opts.noAudio { args.append("--no-audio") }
         if opts.turnScreenOff { args.append("--turn-screen-off") }
+        if opts.newDisplay {
+            switch opts.newDisplayResolutionType {
+            case "default":
+                args.append("--new-display")
+            case "custom":
+                let w = opts.newDisplayCustomWidth.trimmingCharacters(in: .whitespacesAndNewlines)
+                let h = opts.newDisplayCustomHeight.trimmingCharacters(in: .whitespacesAndNewlines)
+                if !w.isEmpty && !h.isEmpty {
+                    args.append("--new-display=\(w)x\(h)")
+                } else {
+                    args.append("--new-display")
+                }
+            default:
+                args.append("--new-display=\(opts.newDisplayResolutionType)")
+            }
+        }
         
         process.arguments = args
         

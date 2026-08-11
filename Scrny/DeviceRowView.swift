@@ -70,9 +70,48 @@ struct DeviceRowView: View {
                         Toggle("opt_stay_awake", isOn: $options.stayAwake)
                         Toggle("opt_no_audio", isOn: $options.noAudio)
                         Toggle("opt_turn_screen_off", isOn: $options.turnScreenOff)
+                        Toggle("opt_new_display", isOn: $options.newDisplay)
                     }
                     .font(.footnote)
                     .toggleStyle(CheckboxToggleStyle())
+                    
+                    if options.newDisplay {
+                        VStack(alignment: .leading, spacing: 6) {
+                            HStack(spacing: 8) {
+                                Text("label_resolution")
+                                    .font(.caption)
+                                    .foregroundColor(.secondary)
+                                
+                                Picker("", selection: $options.newDisplayResolutionType) {
+                                    Text("res_default").tag("default")
+                                    Text("1920 x 1080").tag("1920x1080")
+                                    Text("1080 x 1920").tag("1080x1920")
+                                    Text("1280 x 720").tag("1280x720")
+                                    Text("720 x 1280").tag("720x1280")
+                                    Text("res_custom").tag("custom")
+                                }
+                                .labelsHidden()
+                                .frame(width: 140)
+                            }
+                            
+                            if options.newDisplayResolutionType == "custom" {
+                                HStack(spacing: 6) {
+                                    TextField("lbl_width", text: $options.newDisplayCustomWidth)
+                                        .textFieldStyle(.roundedBorder)
+                                        .frame(width: 70)
+                                    Text("x")
+                                        .font(.caption)
+                                        .foregroundColor(.secondary)
+                                    TextField("lbl_height", text: $options.newDisplayCustomHeight)
+                                        .textFieldStyle(.roundedBorder)
+                                        .frame(width: 70)
+                                }
+                                .padding(.leading, 70)
+                            }
+                        }
+                        .padding(.top, 4)
+                        .padding(.leading, 12)
+                    }
                     
                     Divider()
                         .padding(.vertical, 4)

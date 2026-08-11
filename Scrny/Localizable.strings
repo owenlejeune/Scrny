@@ -27,6 +27,12 @@
 "opt_stay_awake" = "Stay Awake";
 "opt_no_audio" = "No Audio";
 "opt_turn_screen_off" = "Turn Screen Off";
+"opt_new_display" = "New Display";
+"label_resolution" = "Resolution:";
+"res_default" = "Default";
+"res_custom" = "Custom...";
+"lbl_width" = "Width";
+"lbl_height" = "Height";
 
 /* Actions */
 "btn_launch_device" = "Launch %@";
