@@ -7,6 +7,7 @@ struct DeviceRowView: View {
     
     @ObservedObject var options: DeviceOptions
     @State private var isExpanded: Bool = false
+    @State private var isHovering = false
     
     init(monitor: DeviceMonitor, device: Device, systemImage: String) {
         self.monitor = monitor
@@ -19,7 +20,7 @@ struct DeviceRowView: View {
         VStack(spacing: 0) {
             // Main Card Item
             Button(action: {
-                withAnimation(.easeInOut(duration: 0.2)) {
+                withAnimation(.easeInOut(duration: 0.15)) {
                     isExpanded.toggle()
                     monitor.selectedDeviceID = device.id
                 }
@@ -27,7 +28,7 @@ struct DeviceRowView: View {
                 HStack(spacing: 12) {
                     Image(systemName: systemImage)
                         .font(.title3)
-                        .foregroundColor(monitor.selectedDeviceID == device.id ? .blue : .primary)
+                        .foregroundColor(monitor.selectedDeviceID == device.id ? .accentColor : .primary)
                     
                     VStack(alignment: .leading, spacing: 2) {
                         Text(device.shortName)
@@ -73,7 +74,7 @@ struct DeviceRowView: View {
                         Toggle("opt_new_display", isOn: $options.newDisplay)
                     }
                     .font(.footnote)
-                    .toggleStyle(CheckboxToggleStyle())
+                    .toggleStyle(.checkbox)
                     
                     if options.newDisplay {
                         VStack(alignment: .leading, spacing: 6) {
@@ -127,25 +128,31 @@ struct DeviceRowView: View {
                                 .fontWeight(.semibold)
                             Spacer()
                         }
-                        .padding(.vertical, 6)
-                        .background(Color.blue)
-                        .foregroundColor(.white)
-                        .cornerRadius(6)
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.regular)
                     .padding(.bottom, 6)
                 }
                 .padding(.horizontal, 14)
-                .background(Color(NSColor.controlBackgroundColor).opacity(0.3))
+                .background(Color(NSColor.controlBackgroundColor).opacity(0.15))
             }
         }
         .background(
             RoundedRectangle(cornerRadius: 8)
-                .fill(monitor.selectedDeviceID == device.id ? Color.blue.opacity(0.06) : Color(NSColor.controlBackgroundColor).opacity(0.3))
+                .fill(monitor.selectedDeviceID == device.id ?
+                      Color.accentColor.opacity(0.12) :
+                      (isHovering ? Color(NSColor.controlColor).opacity(0.6) : Color(NSColor.controlBackgroundColor).opacity(0.15)))
         )
         .overlay(
             RoundedRectangle(cornerRadius: 8)
-                .stroke(monitor.selectedDeviceID == device.id ? Color.blue.opacity(0.4) : Color.gray.opacity(0.15), lineWidth: 1)
+                .stroke(monitor.selectedDeviceID == device.id ?
+                        Color.accentColor.opacity(0.5) :
+                        Color.secondary.opacity(0.15), lineWidth: 1)
         )
+        .onHover { hovering in
+            withAnimation(.easeInOut(duration: 0.1)) {
+                isHovering = hovering
+            }
+        }
     }
 }

@@ -38,3 +38,7 @@ struct WarningCard: View {
         )
     }
 }
+
+extension Color {
+    static let amber = Color(red: 217/255, green: 119/255, blue: 6/255)
+}

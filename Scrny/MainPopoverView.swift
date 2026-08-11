@@ -69,13 +69,10 @@ struct MainPopoverView: View {
                     }
                 }
                 .padding(12)
-                .background(Color(NSColor.windowBackgroundColor))
             }
             
             // Main content
             ZStack {
-                Color(NSColor.windowBackgroundColor)
-                
                 if monitor.devices.isEmpty {
                     VStack(spacing: 12) {
                         Image(systemName: "smartphone")
@@ -91,6 +88,7 @@ struct MainPopoverView: View {
                             Text("btn_scan_again")
                                 .font(.footnote)
                         }
+                        .buttonStyle(.bordered)
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else {
@@ -117,5 +115,6 @@ struct MainPopoverView: View {
                 }
             }
         }
+        .background(VisualEffectView())
     }
 }
