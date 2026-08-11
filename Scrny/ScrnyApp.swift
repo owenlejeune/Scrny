@@ -42,7 +42,7 @@ struct ScrnyApp: App {
                     if !monitor.physicalDevices.isEmpty {
                         Text("Physical Devices:")
                         ForEach(monitor.physicalDevices) { device in
-                            Text("\(device.serial) (\(device.status))")
+                            Label(device.displayName, systemImage: "smartphone")
                         }
                     }
                     
@@ -53,7 +53,7 @@ struct ScrnyApp: App {
                     if !monitor.emulators.isEmpty {
                         Text("Emulators:")
                         ForEach(monitor.emulators) { device in
-                            Text("\(device.serial) (\(device.status))")
+                            Label(device.displayName, systemImage: "terminal")
                         }
                     }
                 }

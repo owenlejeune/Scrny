@@ -20,6 +20,7 @@ class DeviceMonitor: ObservableObject {
         let id: String
         let serial: String
         let status: String
+        let model: String?
         
         var isEmulator: Bool {
             let lowerSerial = serial.lowercased()
@@ -27,10 +28,29 @@ class DeviceMonitor: ObservableObject {
                    lowerSerial.contains("127.0.0.1:") ||
                    lowerSerial.contains("localhost:")
         }
+        
+        var displayName: String {
+            if let model = model {
+                let cleanedModel = model.replacingOccurrences(of: "_", with: " ")
+                return "\(cleanedModel) (\(serial))"
+            }
+            return serial
+        }
     }
+    
+    private var timer: AnyCancellable?
     
     init() {
         refresh()
+        setupTimer()
+    }
+    
+    private func setupTimer() {
+        timer = Timer.publish(every: 10.0, on: .main, in: .common)
+            .autoconnect()
+            .sink { [weak self] _ in
+                self?.refresh()
+            }
     }
     
     func refresh() {
@@ -106,7 +126,7 @@ class DeviceMonitor: ObservableObject {
     private func fetchDevices(adbPath: String) {
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             guard let self = self else { return }
-            let output = self.runADBCommand(adbPath: adbPath, arguments: ["devices"])
+            let output = self.runADBCommand(adbPath: adbPath, arguments: ["devices", "-l"])
             
             DispatchQueue.main.async {
                 self.isChecking = false
@@ -172,7 +192,17 @@ class DeviceMonitor: ObservableObject {
             if parts.count >= 1 {
                 let serial = parts[0]
                 let status = parts.count > 1 ? parts[1] : "unknown"
-                newDevices.append(Device(id: serial, serial: serial, status: status))
+                
+                // Extract model if present
+                var model: String? = nil
+                for part in parts {
+                    if part.hasPrefix("model:") {
+                        model = part.replacingOccurrences(of: "model:", with: "")
+                        break
+                    }
+                }
+                
+                newDevices.append(Device(id: serial, serial: serial, status: status, model: model))
             }
         }
         
