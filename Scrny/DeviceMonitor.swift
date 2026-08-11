@@ -1,15 +1,6 @@
 import SwiftUI
 import Combine
 
-class DeviceOptions: ObservableObject {
-    @Published var alwaysOnTop: Bool = false
-    @Published var fullscreen: Bool = false
-    @Published var noControl: Bool = false
-    @Published var stayAwake: Bool = false
-    @Published var noAudio: Bool = false
-    @Published var turnScreenOff: Bool = false
-}
-
 class DeviceMonitor: ObservableObject {
     @Published var adbPath: String? = nil
     @Published var scrcpyPath: String? = nil
@@ -26,34 +17,6 @@ class DeviceMonitor: ObservableObject {
     
     var physicalDevices: [Device] {
         devices.filter { !$0.isEmulator }
-    }
-    
-    struct Device: Identifiable, Equatable {
-        let id: String
-        let serial: String
-        let status: String
-        let model: String?
-        
-        var isEmulator: Bool {
-            let lowerSerial = serial.lowercased()
-            return lowerSerial.contains("emulator") ||
-                   lowerSerial.contains("127.0.0.1:") ||
-                   lowerSerial.contains("localhost:")
-        }
-        
-        var shortName: String {
-            if let model = model {
-                return model.replacingOccurrences(of: "_", with: " ")
-            }
-            return serial
-        }
-        
-        var displayName: String {
-            if model != nil {
-                return "\(shortName) (\(serial))"
-            }
-            return serial
-        }
     }
     
     private var timer: AnyCancellable?
@@ -247,7 +210,7 @@ class DeviceMonitor: ObservableObject {
                         self.errorMessage = nil
                     }
                 } else {
-                    let newError = "Failed to run adb devices"
+                    let newError = NSLocalizedString("err_failed_to_run_adb", comment: "")
                     if self.errorMessage != newError {
                         self.errorMessage = newError
                     }

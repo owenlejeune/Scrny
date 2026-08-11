@@ -1,0 +1,37 @@
+/* App General */
+"app_title" = "Scrny";
+"btn_refresh" = "Refresh";
+"btn_refreshing" = "Refreshing...";
+"btn_quit" = "Quit Scrny";
+"help_refresh" = "Refresh devices";
+
+/* Warnings & Setup */
+"err_adb_not_found" = "ADB Not Found";
+"err_adb_setup_guide" = "ADB Setup Guide";
+"err_scrcpy_not_found" = "scrcpy Not Found";
+"err_scrcpy_install" = "scrcpy Installation";
+
+/* Status States */
+"status_no_devices" = "No devices connected";
+"btn_scan_again" = "Scan again";
+
+/* Sections */
+"section_physical" = "Physical Devices";
+"section_emulators" = "Emulators";
+
+/* Options */
+"header_launch_options" = "LAUNCH OPTIONS";
+"opt_always_on_top" = "Always on Top";
+"opt_fullscreen" = "Fullscreen";
+"opt_read_only" = "Read-Only";
+"opt_stay_awake" = "Stay Awake";
+"opt_no_audio" = "No Audio";
+"opt_turn_screen_off" = "Turn Screen Off";
+
+/* Actions */
+"btn_launch_device" = "Launch %@";
+"btn_launch_scrcpy" = "Launch scrcpy";
+"btn_launch_device_now" = "Launch %@ now";
+
+/* Errors */
+"err_failed_to_run_adb" = "Failed to run adb devices";
