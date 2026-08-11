@@ -1,12 +1,24 @@
 import SwiftUI
 import Combine
 
+class DeviceOptions: ObservableObject {
+    @Published var alwaysOnTop: Bool = false
+    @Published var fullscreen: Bool = false
+    @Published var noControl: Bool = false
+    @Published var stayAwake: Bool = false
+    @Published var noAudio: Bool = false
+    @Published var turnScreenOff: Bool = false
+}
+
 class DeviceMonitor: ObservableObject {
     @Published var adbPath: String? = nil
     @Published var scrcpyPath: String? = nil
     @Published var devices: [Device] = []
     @Published var isChecking: Bool = false
     @Published var errorMessage: String? = nil
+    
+    @Published var selectedDeviceID: String? = nil
+    var deviceOptions: [String: DeviceOptions] = [:]
     
     var emulators: [Device] {
         devices.filter { $0.isEmulator }
@@ -16,7 +28,7 @@ class DeviceMonitor: ObservableObject {
         devices.filter { !$0.isEmulator }
     }
     
-    struct Device: Identifiable {
+    struct Device: Identifiable, Equatable {
         let id: String
         let serial: String
         let status: String
@@ -29,16 +41,23 @@ class DeviceMonitor: ObservableObject {
                    lowerSerial.contains("localhost:")
         }
         
-        var displayName: String {
+        var shortName: String {
             if let model = model {
-                let cleanedModel = model.replacingOccurrences(of: "_", with: " ")
-                return "\(cleanedModel) (\(serial))"
+                return model.replacingOccurrences(of: "_", with: " ")
+            }
+            return serial
+        }
+        
+        var displayName: String {
+            if model != nil {
+                return "\(shortName) (\(serial))"
             }
             return serial
         }
     }
     
     private var timer: AnyCancellable?
+    private var isCurrentlyFetching = false
     
     init() {
         refresh()
@@ -46,17 +65,20 @@ class DeviceMonitor: ObservableObject {
     }
     
     private func setupTimer() {
-        timer = Timer.publish(every: 10.0, on: .main, in: .common)
+        timer = Timer.publish(every: 5.0, on: .main, in: .common)
             .autoconnect()
             .sink { [weak self] _ in
                 self?.refresh()
             }
     }
     
-    func refresh() {
-        guard !isChecking else { return }
-        isChecking = true
-        errorMessage = nil
+    func refresh(isManual: Bool = false) {
+        guard !isCurrentlyFetching else { return }
+        isCurrentlyFetching = true
+        
+        if isManual {
+            isChecking = true
+        }
         
         // Run check on background thread to prevent UI freezing
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
@@ -66,16 +88,87 @@ class DeviceMonitor: ObservableObject {
             let scrcpy = self.findScrcpyPath()
             
             DispatchQueue.main.async {
-                self.adbPath = adb
-                self.scrcpyPath = scrcpy
+                if self.adbPath != adb {
+                    self.adbPath = adb
+                }
+                if self.scrcpyPath != scrcpy {
+                    self.scrcpyPath = scrcpy
+                }
+                
                 if let adbPath = adb {
-                    self.fetchDevices(adbPath: adbPath)
+                    self.fetchDevices(adbPath: adbPath, isManual: isManual)
                 } else {
-                    self.devices = []
+                    if !self.devices.isEmpty {
+                        self.devices = []
+                    }
                     self.isChecking = false
+                    self.isCurrentlyFetching = false
                 }
             }
         }
+    }
+    
+    func options(for deviceID: String) -> DeviceOptions {
+        if let existing = deviceOptions[deviceID] {
+            return existing
+        }
+        let newOptions = DeviceOptions()
+        deviceOptions[deviceID] = newOptions
+        return newOptions
+    }
+    
+    func launchScrcpy(for device: Device) {
+        guard let scrcpyPath = scrcpyPath else { return }
+        
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: scrcpyPath)
+        
+        var args = ["-s", device.serial]
+        let opts = options(for: device.id)
+        
+        if opts.alwaysOnTop { args.append("--always-on-top") }
+        if opts.fullscreen { args.append("--fullscreen") }
+        if opts.noControl { args.append("--no-control") }
+        if opts.stayAwake { args.append("--stay-awake") }
+        if opts.noAudio { args.append("--no-audio") }
+        if opts.turnScreenOff { args.append("--turn-screen-off") }
+        
+        process.arguments = args
+        
+        // Configure environment variables so scrcpy can locate the adb executable
+        var env = ProcessInfo.processInfo.environment
+        var pathEnv = env["PATH"] ?? ""
+        let additionalPaths = ["/opt/homebrew/bin", "/usr/local/bin", "/usr/bin", "/bin"]
+        if let adbPath = adbPath {
+            let adbDir = URL(fileURLWithPath: adbPath).deletingLastPathComponent().path
+            pathEnv = "\(adbDir):\(pathEnv)"
+            env["ADB"] = adbPath
+        }
+        for path in additionalPaths {
+            if !pathEnv.contains(path) {
+                pathEnv = "\(path):\(pathEnv)"
+            }
+        }
+        env["PATH"] = pathEnv
+        process.environment = env
+        
+        do {
+            try process.run()
+        } catch {
+            print("Failed to launch scrcpy: \(error)")
+        }
+    }
+    
+    func launchSelectedDevice() {
+        guard let selectedID = selectedDeviceID,
+              let device = devices.first(where: { $0.id == selectedID }) else {
+            // Fallback to first connected device if no active selection yet
+            if let firstDevice = devices.first {
+                launchScrcpy(for: firstDevice)
+            }
+            return
+        }
+        launchScrcpy(for: device)
     }
     
     private func findADBPath() -> String? {
@@ -123,17 +216,41 @@ class DeviceMonitor: ObservableObject {
         return nil
     }
     
-    private func fetchDevices(adbPath: String) {
+    private func fetchDevices(adbPath: String, isManual: Bool) {
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             guard let self = self else { return }
             let output = self.runADBCommand(adbPath: adbPath, arguments: ["devices", "-l"])
             
             DispatchQueue.main.async {
-                self.isChecking = false
+                self.isCurrentlyFetching = false
+                if self.isChecking {
+                    self.isChecking = false
+                }
+                
                 if let output = output {
-                    self.parseDevices(output)
+                    let parsed = self.parseDevices(output)
+                    
+                    if self.devices != parsed {
+                        self.devices = parsed
+                        
+                        // Auto-select selection management
+                        if let selected = self.selectedDeviceID, !parsed.contains(where: { $0.id == selected }) {
+                            self.selectedDeviceID = nil
+                        }
+                        
+                        if self.selectedDeviceID == nil, let firstDevice = parsed.first {
+                            self.selectedDeviceID = firstDevice.id
+                        }
+                    }
+                    
+                    if self.errorMessage != nil {
+                        self.errorMessage = nil
+                    }
                 } else {
-                    self.errorMessage = "Failed to run adb devices"
+                    let newError = "Failed to run adb devices"
+                    if self.errorMessage != newError {
+                        self.errorMessage = newError
+                    }
                 }
             }
         }
@@ -179,7 +296,7 @@ class DeviceMonitor: ObservableObject {
         }
     }
     
-    private func parseDevices(_ output: String) {
+    private func parseDevices(_ output: String) -> [Device] {
         var newDevices: [Device] = []
         let lines = output.components(separatedBy: .newlines)
         
@@ -206,7 +323,7 @@ class DeviceMonitor: ObservableObject {
             }
         }
         
-        self.devices = newDevices
+        return newDevices
     }
 }
 
