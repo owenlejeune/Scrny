@@ -38,6 +38,9 @@
 "btn_launch_device" = "Launch %@";
 "btn_launch_scrcpy" = "Launch scrcpy";
 "btn_launch_device_now" = "Launch %@ now";
+"btn_stop_device" = "Stop %@";
+"btn_stop_scrcpy" = "Stop scrcpy";
+"btn_stop_device_now" = "Stop %@ now";
 
 /* Errors */
 "err_failed_to_run_adb" = "Failed to run adb devices";

@@ -17,6 +17,8 @@ struct DeviceRowView: View {
     }
     
     var body: some View {
+        let isSessionActive = monitor.activeSessions.contains(device.id)
+        
         VStack(spacing: 0) {
             // Main Card Item
             Button(action: {
@@ -75,6 +77,7 @@ struct DeviceRowView: View {
                     }
                     .font(.footnote)
                     .toggleStyle(.checkbox)
+                    .disabled(isSessionActive)
                     
                     if options.newDisplay {
                         VStack(alignment: .leading, spacing: 6) {
@@ -112,26 +115,46 @@ struct DeviceRowView: View {
                         }
                         .padding(.top, 4)
                         .padding(.leading, 12)
+                        .disabled(isSessionActive)
                     }
                     
                     Divider()
                         .padding(.vertical, 4)
                     
-                    // Launch Button for this specific device
-                    Button(action: {
-                        monitor.launchScrcpy(for: device)
-                    }) {
-                        HStack {
-                            Spacer()
-                            Image(systemName: "play.fill")
-                            Text(String(format: NSLocalizedString("btn_launch_device_now", comment: ""), device.shortName))
-                                .fontWeight(.semibold)
-                            Spacer()
+                    if isSessionActive {
+                        // Stop Button for this specific device
+                        Button(action: {
+                            monitor.stopScrcpy(for: device)
+                        }) {
+                            HStack {
+                                Spacer()
+                                Image(systemName: "stop.fill")
+                                Text(String(format: NSLocalizedString("btn_stop_device_now", comment: ""), device.shortName))
+                                    .fontWeight(.semibold)
+                                Spacer()
+                            }
                         }
+                        .buttonStyle(.borderedProminent)
+                        .controlSize(.regular)
+                        .tint(.red)
+                        .padding(.bottom, 6)
+                    } else {
+                        // Launch Button for this specific device
+                        Button(action: {
+                            monitor.launchScrcpy(for: device)
+                        }) {
+                            HStack {
+                                Spacer()
+                                Image(systemName: "play.fill")
+                                Text(String(format: NSLocalizedString("btn_launch_device_now", comment: ""), device.shortName))
+                                    .fontWeight(.semibold)
+                                Spacer()
+                            }
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .controlSize(.regular)
+                        .padding(.bottom, 6)
                     }
-                    .buttonStyle(.borderedProminent)
-                    .controlSize(.regular)
-                    .padding(.bottom, 6)
                 }
                 .padding(.horizontal, 14)
                 .background(Color(NSColor.controlBackgroundColor).opacity(0.15))

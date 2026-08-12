@@ -9,7 +9,9 @@ class DeviceMonitor: ObservableObject {
     @Published var errorMessage: String? = nil
     
     @Published var selectedDeviceID: String? = nil
+    @Published var activeSessions: Set<String> = []
     var deviceOptions: [String: DeviceOptions] = [:]
+    private var runningProcesses: [String: Process] = [:]
     
     var emulators: [Device] {
         devices.filter { $0.isEmulator }
@@ -82,6 +84,7 @@ class DeviceMonitor: ObservableObject {
     
     func launchScrcpy(for device: Device) {
         guard let scrcpyPath = scrcpyPath else { return }
+        guard runningProcesses[device.id] == nil else { return }
         
         let process = Process()
         process.executableURL = URL(fileURLWithPath: scrcpyPath)
@@ -131,10 +134,26 @@ class DeviceMonitor: ObservableObject {
         env["PATH"] = pathEnv
         process.environment = env
         
+        // Update activeSessions and runningProcesses when termination completes
+        process.terminationHandler = { [weak self] _ in
+            DispatchQueue.main.async {
+                self?.runningProcesses.removeValue(forKey: device.id)
+                self?.activeSessions.remove(device.id)
+            }
+        }
+        
         do {
             try process.run()
+            runningProcesses[device.id] = process
+            activeSessions.insert(device.id)
         } catch {
             print("Failed to launch scrcpy: \(error)")
+        }
+    }
+    
+    func stopScrcpy(for device: Device) {
+        if let process = runningProcesses[device.id] {
+            process.terminate()
         }
     }
     
@@ -148,6 +167,14 @@ class DeviceMonitor: ObservableObject {
             return
         }
         launchScrcpy(for: device)
+    }
+    
+    func stopSelectedDevice() {
+        guard let selectedID = selectedDeviceID,
+              let device = devices.first(where: { $0.id == selectedID }) else {
+            return
+        }
+        stopScrcpy(for: device)
     }
     
     private func findADBPath() -> String? {
