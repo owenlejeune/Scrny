@@ -9,6 +9,7 @@ struct DeviceOptionsView: View {
     @State private var isSavingProfile = false
     @State private var isPickingApp = false
     @State private var newProfileName = ""
+    @State private var bodyContentHeight: CGFloat = 0
     @FocusState private var isProfileNameFocused: Bool
     
     init(monitor: DeviceMonitor, device: Device, onBack: @escaping () -> Void) {
@@ -24,10 +25,6 @@ struct DeviceOptionsView: View {
     
     private var canLaunch: Bool {
         device.isAvailable && monitor.scrcpyPath != nil
-    }
-    
-    private var shouldScrollBody: Bool {
-        deviceSessions.count + monitor.profiles.count > 1 || (options.newDisplay && options.startApp)
     }
     
     var body: some View {
@@ -115,14 +112,16 @@ struct DeviceOptionsView: View {
             
             PopoverDivider()
             
-            if shouldScrollBody {
-                ScrollView(.vertical) {
-                    optionsBodyContent
-                }
-                .frame(height: 360)
-            } else {
+            ScrollView(.vertical) {
                 optionsBodyContent
+                    .onGeometryChange(for: CGFloat.self) { proxy in
+                        proxy.size.height
+                    } action: { newHeight in
+                        bodyContentHeight = newHeight
+                    }
             }
+            .frame(height: bodyContentHeight > 0 ? min(bodyContentHeight, 360) : nil)
+            .clipped()
             
             PopoverDivider()
             
@@ -155,7 +154,7 @@ struct DeviceOptionsView: View {
                 .padding(.horizontal, 12)
                 .padding(.top, 9)
                 .padding(.bottom, 4)
-                .transition(.opacity.combined(with: .move(edge: .bottom)))
+                .transition(.opacity)
             }
             
             HStack(spacing: 8) {
@@ -293,29 +292,92 @@ struct DeviceOptionsView: View {
                                     .multilineTextAlignment(.trailing)
                                     .frame(width: 68)
                             }
-                            .transition(.opacity.combined(with: .move(edge: .top)))
+                            .transition(.opacity)
                         }
                         
                         HStack(spacing: 8) {
-                            Text("opt_no_vd_system_decorations")
+                            Text("label_dpi")
                                 .font(.system(size: 12))
                                 .foregroundStyle(.secondary)
-                                .lineLimit(1)
                             
-                            Spacer(minLength: 8)
+                            Spacer()
                             
-                            Toggle("", isOn: $options.noVDSystemDecorations)
-                                .labelsHidden()
-                                .toggleStyle(.switch)
-                                .controlSize(.mini)
+                            Picker("", selection: $options.newDisplayDpiType.animation(.easeInOut(duration: 0.15))) {
+                                Text("res_default").tag("default")
+                                Text(verbatim: "160 dpi").tag("160")
+                                Text(verbatim: "240 dpi").tag("240")
+                                Text(verbatim: "320 dpi").tag("320")
+                                Text(verbatim: "420 dpi").tag("420")
+                                Text("res_custom").tag("custom")
+                            }
+                            .labelsHidden()
+                            .pickerStyle(.menu)
+                            .controlSize(.small)
+                            .fixedSize()
                         }
-                        .help(Text("help_no_vd_system_decorations"))
+                        
+                        if options.newDisplayDpiType == "custom" {
+                            HStack(spacing: 6) {
+                                Spacer()
+                                
+                                TextField("lbl_dpi", text: $options.newDisplayCustomDpi)
+                                    .textFieldStyle(.roundedBorder)
+                                    .controlSize(.small)
+                                    .monospacedDigit()
+                                    .multilineTextAlignment(.trailing)
+                                    .frame(width: 72)
+                                
+                                Text(verbatim: "dpi")
+                                    .font(.system(size: 11, weight: .medium))
+                                    .foregroundStyle(.secondary)
+                            }
+                            .transition(.opacity)
+                        }
+                        
+                        HStack(spacing: 8) {
+                            Text("label_ime_policy")
+                                .font(.system(size: 12))
+                                .foregroundStyle(.secondary)
+                            
+                            Spacer()
+                            
+                            Picker("", selection: $options.displayIMEPolicy) {
+                                Text("res_default").tag("default")
+                                Text("ime_policy_hide").tag("hide")
+                                Text("ime_policy_local").tag("local")
+                                Text("ime_policy_fallback").tag("fallback")
+                            }
+                            .labelsHidden()
+                            .pickerStyle(.menu)
+                            .controlSize(.small)
+                            .fixedSize()
+                        }
+                        .help(Text("help_ime_policy"))
+                        
+                        SubOptionToggleRow(
+                            title: "opt_flex_display",
+                            helpKey: "help_flex_display",
+                            isOn: $options.flexDisplay
+                        )
+                        
+                        SubOptionToggleRow(
+                            title: "opt_no_vd_system_decorations",
+                            helpKey: "help_no_vd_system_decorations",
+                            isOn: $options.noVDSystemDecorations
+                        )
+                        
+                        SubOptionToggleRow(
+                            title: "opt_no_vd_destroy_content",
+                            helpKey: "help_no_vd_destroy_content",
+                            isOn: $options.noVDDestroyContent
+                        )
                     }
                     .padding(.leading, 36)
                     .padding(.trailing, 14)
                     .padding(.top, 2)
                     .padding(.bottom, 6)
-                    .transition(.opacity.combined(with: .move(edge: .top)))
+                    .clipped()
+                    .transition(.opacity)
                 }
                 
                 OptionToggleRow(
@@ -330,21 +392,32 @@ struct DeviceOptionsView: View {
                 }
                 
                 if options.startApp {
-                    StartAppPickerTriggerRow(
-                        selectedName: options.startAppName,
-                        selectedPackage: options.startAppPackage,
-                        isLoading: monitor.loadingAppsForDevice.contains(device.id)
-                    ) {
-                        monitor.fetchInstalledApps(for: device)
-                        withAnimation(.easeInOut(duration: 0.18)) {
-                            isPickingApp = true
+                    VStack(spacing: 6) {
+                        StartAppPickerTriggerRow(
+                            selectedName: options.startAppName,
+                            selectedPackage: options.startAppPackage,
+                            isLoading: monitor.loadingAppsForDevice.contains(device.id)
+                        ) {
+                            monitor.fetchInstalledApps(for: device)
+                            withAnimation(.easeInOut(duration: 0.18)) {
+                                isPickingApp = true
+                            }
                         }
+                        
+                        SubOptionToggleRow(
+                            title: "opt_start_app_force_stop",
+                            helpKey: "help_start_app_force_stop",
+                            isOn: $options.startAppForceStop
+                        )
+                        .padding(.leading, 6)
+                        .padding(.trailing, 6)
                     }
                     .padding(.leading, 30)
                     .padding(.trailing, 8)
                     .padding(.top, 2)
                     .padding(.bottom, 6)
-                    .transition(.opacity.combined(with: .move(edge: .top)))
+                    .clipped()
+                    .transition(.opacity)
                 }
             }
             .padding(.bottom, 4)
@@ -634,6 +707,29 @@ private struct DeviceProfileRow: View {
                 isHoveringRow = hovering
             }
         }
+    }
+}
+
+private struct SubOptionToggleRow: View {
+    let title: LocalizedStringKey
+    let helpKey: LocalizedStringKey
+    @Binding var isOn: Bool
+    
+    var body: some View {
+        HStack(spacing: 8) {
+            Text(title)
+                .font(.system(size: 12))
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+            
+            Spacer(minLength: 8)
+            
+            Toggle("", isOn: $isOn)
+                .labelsHidden()
+                .toggleStyle(.switch)
+                .controlSize(.mini)
+        }
+        .help(Text(helpKey))
     }
 }
 

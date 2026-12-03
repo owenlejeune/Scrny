@@ -25,7 +25,11 @@
 "help_choose_device_profile" = "Choose a device to launch this profile";
 "help_profile_no_device" = "Connect an available device to launch this profile";
 "help_no_audio" = "Don't forward audio to this Mac (audio stays on the device)";
+"help_flex_display" = "Continuously resize the virtual display to match the window";
 "help_no_vd_system_decorations" = "Disable status and navigation bars on the virtual display";
+"help_no_vd_destroy_content" = "Move running apps to the main display instead of closing them when the virtual display closes";
+"help_ime_policy" = "Control where Android's on-screen keyboard appears";
+"help_start_app_force_stop" = "Force-stop the app before launching so it opens cleanly on the new display";
 "a11y_menubar_active_one" = "Scrny, 1 active mirroring session";
 "a11y_menubar_active" = "Scrny, %d active mirroring sessions";
 
@@ -84,13 +88,26 @@
 "opt_no_audio" = "Disable Audio Forwarding";
 "opt_turn_screen_off" = "Turn Screen Off";
 "opt_new_display" = "New Display";
+"opt_flex_display" = "Dynamic Resize";
 "opt_no_vd_system_decorations" = "Hide System Decorations";
+"opt_no_vd_destroy_content" = "Keep Apps on Close";
 "opt_start_app" = "Start App";
+"opt_start_app_force_stop" = "Force-Stop Before Launch";
 "label_resolution" = "Resolution";
+"label_dpi" = "Density";
+"label_ime_policy" = "Soft Keyboard";
+"ime_policy_hide" = "Hide";
+"ime_policy_local" = "Virtual Display";
+"ime_policy_fallback" = "Main Display";
+"ime_policy_hide_summary" = "Hide Keyboard";
+"ime_policy_local_summary" = "Local Keyboard";
+"ime_policy_fallback_summary" = "Main Keyboard";
+"dpi_value_format" = "%@ dpi";
 "res_default" = "Default";
 "res_custom" = "Custom…";
 "lbl_width" = "Width";
 "lbl_height" = "Height";
+"lbl_dpi" = "DPI";
 
 /* Context Menu & Actions */
 "ctx_mirror_device" = "Mirror Device";

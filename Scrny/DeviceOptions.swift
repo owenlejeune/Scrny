@@ -15,10 +15,16 @@ class DeviceOptions: ObservableObject {
     @Published var newDisplayResolutionType: String = "default"
     @Published var newDisplayCustomWidth: String = "1920"
     @Published var newDisplayCustomHeight: String = "1080"
+    @Published var newDisplayDpiType: String = "default"
+    @Published var newDisplayCustomDpi: String = "240"
+    @Published var flexDisplay: Bool = false
     @Published var noVDSystemDecorations: Bool = false
+    @Published var noVDDestroyContent: Bool = false
+    @Published var displayIMEPolicy: String = "default"
     @Published var startApp: Bool = false
     @Published var startAppPackage: String = ""
     @Published var startAppName: String = ""
+    @Published var startAppForceStop: Bool = false
     
     var activeOptionsCount: Int {
         configuration.activeOptionsCount
@@ -40,10 +46,16 @@ class DeviceOptions: ObservableObject {
             newDisplayResolutionType: newDisplayResolutionType,
             newDisplayCustomWidth: newDisplayCustomWidth,
             newDisplayCustomHeight: newDisplayCustomHeight,
+            newDisplayDpiType: newDisplayDpiType,
+            newDisplayCustomDpi: newDisplayCustomDpi,
+            flexDisplay: flexDisplay,
             noVDSystemDecorations: noVDSystemDecorations,
+            noVDDestroyContent: noVDDestroyContent,
+            displayIMEPolicy: displayIMEPolicy,
             startApp: startApp,
             startAppPackage: startAppPackage,
-            startAppName: startAppName
+            startAppName: startAppName,
+            startAppForceStop: startAppForceStop
         )
     }
     
@@ -58,10 +70,16 @@ class DeviceOptions: ObservableObject {
         newDisplayResolutionType = config.newDisplayResolutionType
         newDisplayCustomWidth = config.newDisplayCustomWidth
         newDisplayCustomHeight = config.newDisplayCustomHeight
+        newDisplayDpiType = config.newDisplayDpiType
+        newDisplayCustomDpi = config.newDisplayCustomDpi
+        flexDisplay = config.flexDisplay
         noVDSystemDecorations = config.noVDSystemDecorations
+        noVDDestroyContent = config.noVDDestroyContent
+        displayIMEPolicy = config.displayIMEPolicy
         startApp = config.startApp
         startAppPackage = config.startAppPackage
         startAppName = config.startAppName
+        startAppForceStop = config.startAppForceStop
     }
     
     func resetToDefaults() {
@@ -103,10 +121,16 @@ class DeviceOptions: ObservableObject {
         defaults.set(newDisplayResolutionType, forKey: prefix + "newDisplayResolutionType")
         defaults.set(newDisplayCustomWidth, forKey: prefix + "newDisplayCustomWidth")
         defaults.set(newDisplayCustomHeight, forKey: prefix + "newDisplayCustomHeight")
+        defaults.set(newDisplayDpiType, forKey: prefix + "newDisplayDpiType")
+        defaults.set(newDisplayCustomDpi, forKey: prefix + "newDisplayCustomDpi")
+        defaults.set(flexDisplay, forKey: prefix + "flexDisplay")
         defaults.set(noVDSystemDecorations, forKey: prefix + "noVDSystemDecorations")
+        defaults.set(noVDDestroyContent, forKey: prefix + "noVDDestroyContent")
+        defaults.set(displayIMEPolicy, forKey: prefix + "displayIMEPolicy")
         defaults.set(startApp, forKey: prefix + "startApp")
         defaults.set(startAppPackage, forKey: prefix + "startAppPackage")
         defaults.set(startAppName, forKey: prefix + "startAppName")
+        defaults.set(startAppForceStop, forKey: prefix + "startAppForceStop")
     }
     
     private func load(for deviceId: String) {
@@ -143,8 +167,23 @@ class DeviceOptions: ObservableObject {
         if let customHeight = defaults.string(forKey: prefix + "newDisplayCustomHeight") {
             newDisplayCustomHeight = customHeight
         }
+        if let dpiType = defaults.string(forKey: prefix + "newDisplayDpiType") {
+            newDisplayDpiType = dpiType
+        }
+        if let customDpi = defaults.string(forKey: prefix + "newDisplayCustomDpi") {
+            newDisplayCustomDpi = customDpi
+        }
+        if defaults.object(forKey: prefix + "flexDisplay") != nil {
+            flexDisplay = defaults.bool(forKey: prefix + "flexDisplay")
+        }
         if defaults.object(forKey: prefix + "noVDSystemDecorations") != nil {
             noVDSystemDecorations = defaults.bool(forKey: prefix + "noVDSystemDecorations")
+        }
+        if defaults.object(forKey: prefix + "noVDDestroyContent") != nil {
+            noVDDestroyContent = defaults.bool(forKey: prefix + "noVDDestroyContent")
+        }
+        if let imePolicy = defaults.string(forKey: prefix + "displayIMEPolicy") {
+            displayIMEPolicy = imePolicy
         }
         if defaults.object(forKey: prefix + "startApp") != nil {
             startApp = defaults.bool(forKey: prefix + "startApp")
@@ -154,6 +193,9 @@ class DeviceOptions: ObservableObject {
         }
         if let name = defaults.string(forKey: prefix + "startAppName") {
             startAppName = name
+        }
+        if defaults.object(forKey: prefix + "startAppForceStop") != nil {
+            startAppForceStop = defaults.bool(forKey: prefix + "startAppForceStop")
         }
     }
 }

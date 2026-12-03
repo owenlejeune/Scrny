@@ -18,10 +18,16 @@ struct LaunchConfiguration: Codable, Equatable, Hashable {
     var newDisplayResolutionType: String = "default"
     var newDisplayCustomWidth: String = "1920"
     var newDisplayCustomHeight: String = "1080"
+    var newDisplayDpiType: String = "default"
+    var newDisplayCustomDpi: String = "240"
+    var flexDisplay: Bool = false
     var noVDSystemDecorations: Bool = false
+    var noVDDestroyContent: Bool = false
+    var displayIMEPolicy: String = "default"
     var startApp: Bool = false
     var startAppPackage: String = ""
     var startAppName: String = ""
+    var startAppForceStop: Bool = false
     
     init(
         alwaysOnTop: Bool = false,
@@ -34,10 +40,16 @@ struct LaunchConfiguration: Codable, Equatable, Hashable {
         newDisplayResolutionType: String = "default",
         newDisplayCustomWidth: String = "1920",
         newDisplayCustomHeight: String = "1080",
+        newDisplayDpiType: String = "default",
+        newDisplayCustomDpi: String = "240",
+        flexDisplay: Bool = false,
         noVDSystemDecorations: Bool = false,
+        noVDDestroyContent: Bool = false,
+        displayIMEPolicy: String = "default",
         startApp: Bool = false,
         startAppPackage: String = "",
-        startAppName: String = ""
+        startAppName: String = "",
+        startAppForceStop: Bool = false
     ) {
         self.alwaysOnTop = alwaysOnTop
         self.fullscreen = fullscreen
@@ -49,10 +61,16 @@ struct LaunchConfiguration: Codable, Equatable, Hashable {
         self.newDisplayResolutionType = newDisplayResolutionType
         self.newDisplayCustomWidth = newDisplayCustomWidth
         self.newDisplayCustomHeight = newDisplayCustomHeight
+        self.newDisplayDpiType = newDisplayDpiType
+        self.newDisplayCustomDpi = newDisplayCustomDpi
+        self.flexDisplay = flexDisplay
         self.noVDSystemDecorations = noVDSystemDecorations
+        self.noVDDestroyContent = noVDDestroyContent
+        self.displayIMEPolicy = displayIMEPolicy
         self.startApp = startApp
         self.startAppPackage = startAppPackage
         self.startAppName = startAppName
+        self.startAppForceStop = startAppForceStop
     }
     
     init(from decoder: Decoder) throws {
@@ -67,10 +85,16 @@ struct LaunchConfiguration: Codable, Equatable, Hashable {
         newDisplayResolutionType = try container.decodeIfPresent(String.self, forKey: .newDisplayResolutionType) ?? "default"
         newDisplayCustomWidth = try container.decodeIfPresent(String.self, forKey: .newDisplayCustomWidth) ?? "1920"
         newDisplayCustomHeight = try container.decodeIfPresent(String.self, forKey: .newDisplayCustomHeight) ?? "1080"
+        newDisplayDpiType = try container.decodeIfPresent(String.self, forKey: .newDisplayDpiType) ?? "default"
+        newDisplayCustomDpi = try container.decodeIfPresent(String.self, forKey: .newDisplayCustomDpi) ?? "240"
+        flexDisplay = try container.decodeIfPresent(Bool.self, forKey: .flexDisplay) ?? false
         noVDSystemDecorations = try container.decodeIfPresent(Bool.self, forKey: .noVDSystemDecorations) ?? false
+        noVDDestroyContent = try container.decodeIfPresent(Bool.self, forKey: .noVDDestroyContent) ?? false
+        displayIMEPolicy = try container.decodeIfPresent(String.self, forKey: .displayIMEPolicy) ?? "default"
         startApp = try container.decodeIfPresent(Bool.self, forKey: .startApp) ?? false
         startAppPackage = try container.decodeIfPresent(String.self, forKey: .startAppPackage) ?? ""
         startAppName = try container.decodeIfPresent(String.self, forKey: .startAppName) ?? ""
+        startAppForceStop = try container.decodeIfPresent(Bool.self, forKey: .startAppForceStop) ?? false
     }
     
     var resolvedStartAppPackage: String? {
@@ -83,24 +107,6 @@ struct LaunchConfiguration: Codable, Equatable, Hashable {
         guard let pkg = resolvedStartAppPackage else { return nil }
         let trimmedName = startAppName.trimmingCharacters(in: .whitespacesAndNewlines)
         return trimmedName.isEmpty ? pkg : trimmedName
-    }
-    
-    var activeOptionsCount: Int {
-        [
-            alwaysOnTop,
-            fullscreen,
-            noControl,
-            stayAwake,
-            noAudio,
-            turnScreenOff,
-            newDisplay,
-            newDisplay && noVDSystemDecorations,
-            resolvedStartAppPackage != nil
-        ].filter { $0 }.count
-    }
-    
-    var hasCustomOptions: Bool {
-        activeOptionsCount > 0
     }
     
     var resolvedNewDisplaySpec: String? {
@@ -120,19 +126,76 @@ struct LaunchConfiguration: Codable, Equatable, Hashable {
         }
     }
     
+    var resolvedNewDisplayDpi: String? {
+        guard newDisplay else { return nil }
+        switch newDisplayDpiType {
+        case "default":
+            return nil
+        case "custom":
+            let dpi = newDisplayCustomDpi.trimmingCharacters(in: .whitespacesAndNewlines)
+            return dpi.isEmpty ? nil : dpi
+        default:
+            return newDisplayDpiType
+        }
+    }
+    
+    var activeOptionsCount: Int {
+        [
+            alwaysOnTop,
+            fullscreen,
+            noControl,
+            stayAwake,
+            noAudio,
+            turnScreenOff,
+            newDisplay,
+            newDisplay && flexDisplay,
+            newDisplay && noVDSystemDecorations,
+            newDisplay && noVDDestroyContent,
+            newDisplay && displayIMEPolicy != "default",
+            resolvedStartAppPackage != nil
+        ].filter { $0 }.count
+    }
+    
+    var hasCustomOptions: Bool {
+        activeOptionsCount > 0
+    }
+    
     var summary: String {
         var tags: [String] = []
         if let appName = resolvedStartAppDisplayName {
             tags.append(appName)
         }
         if newDisplay {
-            if let spec = resolvedNewDisplaySpec {
-                tags.append(spec.replacingOccurrences(of: "x", with: "×"))
-            } else {
+            let resTag = resolvedNewDisplaySpec?.replacingOccurrences(of: "x", with: "×")
+            let dpiTag = resolvedNewDisplayDpi.map { String(format: NSLocalizedString("dpi_value_format", comment: ""), $0) }
+            switch (resTag, dpiTag) {
+            case let (res?, dpi?):
+                tags.append("\(res) / \(dpi)")
+            case let (res?, nil):
+                tags.append(res)
+            case let (nil, dpi?):
+                tags.append("\(NSLocalizedString("opt_new_display", comment: "")) (\(dpi))")
+            case (nil, nil):
                 tags.append(NSLocalizedString("opt_new_display", comment: ""))
+            }
+            if flexDisplay {
+                tags.append(NSLocalizedString("opt_flex_display", comment: ""))
             }
             if noVDSystemDecorations {
                 tags.append(NSLocalizedString("opt_no_vd_system_decorations", comment: ""))
+            }
+            if noVDDestroyContent {
+                tags.append(NSLocalizedString("opt_no_vd_destroy_content", comment: ""))
+            }
+            switch displayIMEPolicy {
+            case "hide":
+                tags.append(NSLocalizedString("ime_policy_hide_summary", comment: ""))
+            case "local":
+                tags.append(NSLocalizedString("ime_policy_local_summary", comment: ""))
+            case "fallback":
+                tags.append(NSLocalizedString("ime_policy_fallback_summary", comment: ""))
+            default:
+                break
             }
         }
         if alwaysOnTop { tags.append(NSLocalizedString("opt_always_on_top", comment: "")) }
@@ -178,17 +241,32 @@ struct LaunchConfiguration: Codable, Equatable, Hashable {
         if noAudio { args.append("--no-audio") }
         if turnScreenOff { args.append("--turn-screen-off") }
         if newDisplay {
-            if let spec = resolvedNewDisplaySpec {
+            switch (resolvedNewDisplaySpec, resolvedNewDisplayDpi) {
+            case let (spec?, dpi?):
+                args.append("--new-display=\(spec)/\(dpi)")
+            case let (spec?, nil):
                 args.append("--new-display=\(spec)")
-            } else {
+            case let (nil, dpi?):
+                args.append("--new-display=/\(dpi)")
+            case (nil, nil):
                 args.append("--new-display")
+            }
+            if flexDisplay {
+                args.append("--flex-display")
             }
             if noVDSystemDecorations {
                 args.append("--no-vd-system-decorations")
             }
+            if noVDDestroyContent {
+                args.append("--no-vd-destroy-content")
+            }
+            if displayIMEPolicy != "default" {
+                args.append("--display-ime-policy=\(displayIMEPolicy)")
+            }
         }
         if let pkg = resolvedStartAppPackage {
-            args.append("--start-app=\(pkg)")
+            let prefix = startAppForceStop ? "+" : ""
+            args.append("--start-app=\(prefix)\(pkg)")
         }
         return args
     }
