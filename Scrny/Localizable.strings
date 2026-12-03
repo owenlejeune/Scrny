@@ -10,7 +10,11 @@
 "btn_save_profile" = "Save Profile";
 "btn_launch_session" = "Launch";
 "btn_new_session" = "New Session";
+"btn_choose_app" = "Choose App…";
+"btn_clear_app_selection" = "Clear Selection";
+"btn_use_package" = "Use \"%@\"";
 "help_refresh" = "Refresh Devices (⌘R)";
+"help_refresh_apps" = "Refresh Installed Apps";
 "help_back" = "Back";
 "help_launch_options" = "Options & Profiles";
 "help_launch_profile" = "Launch Saved Profile";
@@ -20,6 +24,8 @@
 "help_launch_profile_on" = "Launch \"%@\" on %@";
 "help_choose_device_profile" = "Choose a device to launch this profile";
 "help_profile_no_device" = "Connect an available device to launch this profile";
+"help_no_audio" = "Don't forward audio to this Mac (audio stays on the device)";
+"help_no_vd_system_decorations" = "Disable status and navigation bars on the virtual display";
 "a11y_menubar_active_one" = "Scrny, 1 active mirroring session";
 "a11y_menubar_active" = "Scrny, %d active mirroring sessions";
 
@@ -48,11 +54,19 @@
 "status_many_sessions" = "%d sessions";
 "status_one_option" = "1 option";
 "status_many_options" = "%d options";
+"status_loading_apps" = "Loading apps…";
+"status_no_apps_found" = "No apps found";
+"status_no_matching_apps" = "No matching apps";
+"status_custom_package_hint" = "Type a package name (e.g. com.brave.browser) to use it directly.";
 "session_label_mirror" = "Mirror";
 "session_label_new_display_res" = "New Display (%@)";
 "profile_default_summary" = "Default settings";
 "profile_summary_more" = "+%d";
 "profile_name_placeholder" = "Profile name";
+"search_apps_placeholder" = "Search apps or package name…";
+"app_filter_user" = "Installed";
+"app_filter_all" = "All";
+"label_custom_package" = "Custom package";
 
 /* Sections */
 "section_active_sessions" = "Active Sessions";
@@ -67,9 +81,11 @@
 "opt_fullscreen" = "Fullscreen";
 "opt_read_only" = "Read-Only";
 "opt_stay_awake" = "Stay Awake";
-"opt_no_audio" = "Mute Audio";
+"opt_no_audio" = "Disable Audio Forwarding";
 "opt_turn_screen_off" = "Turn Screen Off";
 "opt_new_display" = "New Display";
+"opt_no_vd_system_decorations" = "Hide System Decorations";
+"opt_start_app" = "Start App";
 "label_resolution" = "Resolution";
 "res_default" = "Default";
 "res_custom" = "Custom…";

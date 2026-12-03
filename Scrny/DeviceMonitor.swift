@@ -11,6 +11,8 @@ class DeviceMonitor: ObservableObject {
     @Published var selectedDeviceID: String? = nil
     @Published var activeSessions: [ScrcpySession] = []
     @Published var profiles: [LaunchProfile] = []
+    @Published var installedAppsByDevice: [String: [InstalledApp]] = [:]
+    @Published var loadingAppsForDevice: Set<String> = []
     var deviceOptions: [String: DeviceOptions] = [:]
     private var runningProcesses: [UUID: Process] = [:]
     
@@ -116,7 +118,7 @@ class DeviceMonitor: ObservableObject {
             windowTitle = existingCount > 0
                 ? String(format: NSLocalizedString("window_title_labeled_numbered", comment: ""), device.shortName, label, existingCount + 1)
                 : String(format: NSLocalizedString("window_title_labeled", comment: ""), device.shortName, label)
-        } else if config.newDisplay {
+        } else if config.newDisplay || config.resolvedStartAppPackage != nil {
             windowTitle = existingCount > 0
                 ? String(format: NSLocalizedString("window_title_labeled_numbered", comment: ""), device.shortName, sessionLabel, existingCount + 1)
                 : String(format: NSLocalizedString("window_title_labeled", comment: ""), device.shortName, sessionLabel)
@@ -128,22 +130,7 @@ class DeviceMonitor: ObservableObject {
         args.append(contentsOf: ["--window-title", windowTitle])
         
         process.arguments = args
-        
-        var env = ProcessInfo.processInfo.environment
-        var pathEnv = env["PATH"] ?? ""
-        let additionalPaths = ["/opt/homebrew/bin", "/usr/local/bin", "/usr/bin", "/bin"]
-        if let adbPath = adbPath {
-            let adbDir = URL(fileURLWithPath: adbPath).deletingLastPathComponent().path
-            pathEnv = "\(adbDir):\(pathEnv)"
-            env["ADB"] = adbPath
-        }
-        for path in additionalPaths {
-            if !pathEnv.contains(path) {
-                pathEnv = "\(path):\(pathEnv)"
-            }
-        }
-        env["PATH"] = pathEnv
-        process.environment = env
+        process.environment = scrcpyEnvironment()
         
         let session = ScrcpySession(
             deviceID: device.id,
@@ -192,6 +179,142 @@ class DeviceMonitor: ObservableObject {
     func stopAllSessions() {
         for process in runningProcesses.values {
             process.terminate()
+        }
+    }
+    
+    func fetchInstalledApps(for device: Device, force: Bool = false) {
+        guard device.isAvailable else { return }
+        if !force, let cached = installedAppsByDevice[device.id], !cached.isEmpty {
+            return
+        }
+        guard !loadingAppsForDevice.contains(device.id) else { return }
+        
+        loadingAppsForDevice.insert(device.id)
+        let scrcpy = scrcpyPath
+        let adb = adbPath
+        let env = scrcpyEnvironment()
+        let serial = device.serial
+        let deviceID = device.id
+        
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            guard let self = self else { return }
+            
+            var apps: [InstalledApp] = []
+            if let scrcpy {
+                if let output = self.runCommandOutput(executablePath: scrcpy, arguments: ["-s", serial, "--list-apps"], environment: env) {
+                    apps = self.parseScrcpyApps(output)
+                }
+            }
+            
+            if apps.isEmpty, let adb {
+                let userOutput = self.runADBCommand(adbPath: adb, arguments: ["-s", serial, "shell", "pm", "list", "packages", "-3"]) ?? ""
+                let systemOutput = self.runADBCommand(adbPath: adb, arguments: ["-s", serial, "shell", "pm", "list", "packages", "-s"]) ?? ""
+                apps = self.parseADBPackages(userOutput: userOutput, systemOutput: systemOutput)
+            }
+            
+            DispatchQueue.main.async {
+                self.loadingAppsForDevice.remove(deviceID)
+                self.installedAppsByDevice[deviceID] = apps
+            }
+        }
+    }
+    
+    private func scrcpyEnvironment() -> [String: String] {
+        var env = ProcessInfo.processInfo.environment
+        var pathEnv = env["PATH"] ?? ""
+        let additionalPaths = ["/opt/homebrew/bin", "/usr/local/bin", "/usr/bin", "/bin"]
+        if let adbPath = adbPath {
+            let adbDir = URL(fileURLWithPath: adbPath).deletingLastPathComponent().path
+            pathEnv = "\(adbDir):\(pathEnv)"
+            env["ADB"] = adbPath
+        }
+        for path in additionalPaths {
+            if !pathEnv.contains(path) {
+                pathEnv = "\(path):\(pathEnv)"
+            }
+        }
+        env["PATH"] = pathEnv
+        return env
+    }
+    
+    private func runCommandOutput(executablePath: String, arguments: [String], environment: [String: String]? = nil) -> String? {
+        let process = Process()
+        let pipe = Pipe()
+        
+        process.standardOutput = pipe
+        process.standardError = pipe
+        process.executableURL = URL(fileURLWithPath: executablePath)
+        process.arguments = arguments
+        if let environment {
+            process.environment = environment
+        }
+        
+        do {
+            try process.run()
+            process.waitUntilExit()
+            
+            let data = pipe.fileHandleForReading.readDataToEndOfFile()
+            return String(data: data, encoding: .utf8)
+        } catch {
+            return nil
+        }
+    }
+    
+    private func parseScrcpyApps(_ output: String) -> [InstalledApp] {
+        var appsByPackage: [String: InstalledApp] = [:]
+        for line in output.components(separatedBy: .newlines) {
+            let trimmed = line.trimmingCharacters(in: .whitespacesAndNewlines)
+            let isSystem: Bool
+            if trimmed.hasPrefix("* ") {
+                isSystem = true
+            } else if trimmed.hasPrefix("- ") {
+                isSystem = false
+            } else {
+                continue
+            }
+            
+            let remainder = String(trimmed.dropFirst(2)).trimmingCharacters(in: .whitespacesAndNewlines)
+            guard let lastSpaceRange = remainder.rangeOfCharacter(from: .whitespacesAndTabs, options: .backwards) else {
+                continue
+            }
+            
+            let packageName = String(remainder[lastSpaceRange.upperBound...]).trimmingCharacters(in: .whitespacesAndNewlines)
+            let rawName = String(remainder[..<lastSpaceRange.lowerBound]).trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !packageName.isEmpty, packageName.contains(".") else { continue }
+            
+            let displayName = rawName.isEmpty ? packageName : rawName
+            appsByPackage[packageName] = InstalledApp(name: displayName, packageName: packageName, isSystem: isSystem)
+        }
+        
+        return appsByPackage.values.sorted { lhs, rhs in
+            if lhs.isSystem != rhs.isSystem {
+                return !lhs.isSystem
+            }
+            return lhs.name.localizedCaseInsensitiveCompare(rhs.name) == .orderedAscending
+        }
+    }
+    
+    private func parseADBPackages(userOutput: String, systemOutput: String) -> [InstalledApp] {
+        var appsByPackage: [String: InstalledApp] = [:]
+        
+        func ingest(_ output: String, isSystem: Bool) {
+            for line in output.components(separatedBy: .newlines) {
+                let trimmed = line.trimmingCharacters(in: .whitespacesAndNewlines)
+                guard trimmed.hasPrefix("package:") else { continue }
+                let pkg = String(trimmed.dropFirst("package:".count)).trimmingCharacters(in: .whitespacesAndNewlines)
+                guard !pkg.isEmpty else { continue }
+                appsByPackage[pkg] = InstalledApp(name: pkg, packageName: pkg, isSystem: isSystem)
+            }
+        }
+        
+        ingest(systemOutput, isSystem: true)
+        ingest(userOutput, isSystem: false)
+        
+        return appsByPackage.values.sorted { lhs, rhs in
+            if lhs.isSystem != rhs.isSystem {
+                return !lhs.isSystem
+            }
+            return lhs.packageName.localizedCaseInsensitiveCompare(rhs.packageName) == .orderedAscending
         }
     }
     

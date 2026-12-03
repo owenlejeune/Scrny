@@ -1,5 +1,12 @@
 import Foundation
 
+struct InstalledApp: Identifiable, Equatable, Hashable {
+    var id: String { packageName }
+    let name: String
+    let packageName: String
+    let isSystem: Bool
+}
+
 struct LaunchConfiguration: Codable, Equatable, Hashable {
     var alwaysOnTop: Bool = false
     var fullscreen: Bool = false
@@ -11,6 +18,72 @@ struct LaunchConfiguration: Codable, Equatable, Hashable {
     var newDisplayResolutionType: String = "default"
     var newDisplayCustomWidth: String = "1920"
     var newDisplayCustomHeight: String = "1080"
+    var noVDSystemDecorations: Bool = false
+    var startApp: Bool = false
+    var startAppPackage: String = ""
+    var startAppName: String = ""
+    
+    init(
+        alwaysOnTop: Bool = false,
+        fullscreen: Bool = false,
+        noControl: Bool = false,
+        stayAwake: Bool = false,
+        noAudio: Bool = false,
+        turnScreenOff: Bool = false,
+        newDisplay: Bool = false,
+        newDisplayResolutionType: String = "default",
+        newDisplayCustomWidth: String = "1920",
+        newDisplayCustomHeight: String = "1080",
+        noVDSystemDecorations: Bool = false,
+        startApp: Bool = false,
+        startAppPackage: String = "",
+        startAppName: String = ""
+    ) {
+        self.alwaysOnTop = alwaysOnTop
+        self.fullscreen = fullscreen
+        self.noControl = noControl
+        self.stayAwake = stayAwake
+        self.noAudio = noAudio
+        self.turnScreenOff = turnScreenOff
+        self.newDisplay = newDisplay
+        self.newDisplayResolutionType = newDisplayResolutionType
+        self.newDisplayCustomWidth = newDisplayCustomWidth
+        self.newDisplayCustomHeight = newDisplayCustomHeight
+        self.noVDSystemDecorations = noVDSystemDecorations
+        self.startApp = startApp
+        self.startAppPackage = startAppPackage
+        self.startAppName = startAppName
+    }
+    
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        alwaysOnTop = try container.decodeIfPresent(Bool.self, forKey: .alwaysOnTop) ?? false
+        fullscreen = try container.decodeIfPresent(Bool.self, forKey: .fullscreen) ?? false
+        noControl = try container.decodeIfPresent(Bool.self, forKey: .noControl) ?? false
+        stayAwake = try container.decodeIfPresent(Bool.self, forKey: .stayAwake) ?? false
+        noAudio = try container.decodeIfPresent(Bool.self, forKey: .noAudio) ?? false
+        turnScreenOff = try container.decodeIfPresent(Bool.self, forKey: .turnScreenOff) ?? false
+        newDisplay = try container.decodeIfPresent(Bool.self, forKey: .newDisplay) ?? false
+        newDisplayResolutionType = try container.decodeIfPresent(String.self, forKey: .newDisplayResolutionType) ?? "default"
+        newDisplayCustomWidth = try container.decodeIfPresent(String.self, forKey: .newDisplayCustomWidth) ?? "1920"
+        newDisplayCustomHeight = try container.decodeIfPresent(String.self, forKey: .newDisplayCustomHeight) ?? "1080"
+        noVDSystemDecorations = try container.decodeIfPresent(Bool.self, forKey: .noVDSystemDecorations) ?? false
+        startApp = try container.decodeIfPresent(Bool.self, forKey: .startApp) ?? false
+        startAppPackage = try container.decodeIfPresent(String.self, forKey: .startAppPackage) ?? ""
+        startAppName = try container.decodeIfPresent(String.self, forKey: .startAppName) ?? ""
+    }
+    
+    var resolvedStartAppPackage: String? {
+        guard startApp else { return nil }
+        let trimmed = startAppPackage.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? nil : trimmed
+    }
+    
+    var resolvedStartAppDisplayName: String? {
+        guard let pkg = resolvedStartAppPackage else { return nil }
+        let trimmedName = startAppName.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmedName.isEmpty ? pkg : trimmedName
+    }
     
     var activeOptionsCount: Int {
         [
@@ -20,7 +93,9 @@ struct LaunchConfiguration: Codable, Equatable, Hashable {
             stayAwake,
             noAudio,
             turnScreenOff,
-            newDisplay
+            newDisplay,
+            newDisplay && noVDSystemDecorations,
+            resolvedStartAppPackage != nil
         ].filter { $0 }.count
     }
     
@@ -47,11 +122,17 @@ struct LaunchConfiguration: Codable, Equatable, Hashable {
     
     var summary: String {
         var tags: [String] = []
+        if let appName = resolvedStartAppDisplayName {
+            tags.append(appName)
+        }
         if newDisplay {
             if let spec = resolvedNewDisplaySpec {
                 tags.append(spec.replacingOccurrences(of: "x", with: "×"))
             } else {
                 tags.append(NSLocalizedString("opt_new_display", comment: ""))
+            }
+            if noVDSystemDecorations {
+                tags.append(NSLocalizedString("opt_no_vd_system_decorations", comment: ""))
             }
         }
         if alwaysOnTop { tags.append(NSLocalizedString("opt_always_on_top", comment: "")) }
@@ -73,6 +154,9 @@ struct LaunchConfiguration: Codable, Equatable, Hashable {
     }
     
     var defaultSessionLabel: String {
+        if let appName = resolvedStartAppDisplayName {
+            return appName
+        }
         if newDisplay {
             if let spec = resolvedNewDisplaySpec {
                 return String(
@@ -99,6 +183,12 @@ struct LaunchConfiguration: Codable, Equatable, Hashable {
             } else {
                 args.append("--new-display")
             }
+            if noVDSystemDecorations {
+                args.append("--no-vd-system-decorations")
+            }
+        }
+        if let pkg = resolvedStartAppPackage {
+            args.append("--start-app=\(pkg)")
         }
         return args
     }

@@ -7,6 +7,7 @@ struct DeviceOptionsView: View {
     
     @ObservedObject var options: DeviceOptions
     @State private var isSavingProfile = false
+    @State private var isPickingApp = false
     @State private var newProfileName = ""
     @FocusState private var isProfileNameFocused: Bool
     
@@ -26,10 +27,39 @@ struct DeviceOptionsView: View {
     }
     
     private var shouldScrollBody: Bool {
-        deviceSessions.count + monitor.profiles.count > 2
+        deviceSessions.count + monitor.profiles.count > 1 || (options.newDisplay && options.startApp)
     }
     
     var body: some View {
+        Group {
+            if isPickingApp {
+                AppPickerView(
+                    monitor: monitor,
+                    device: device,
+                    selectedPackage: $options.startAppPackage,
+                    selectedName: $options.startAppName,
+                    onBack: {
+                        withAnimation(.easeInOut(duration: 0.18)) {
+                            isPickingApp = false
+                        }
+                    }
+                )
+                .transition(.asymmetric(
+                    insertion: .move(edge: .trailing).combined(with: .opacity),
+                    removal: .move(edge: .trailing).combined(with: .opacity)
+                ))
+            } else {
+                optionsMainView
+                    .transition(.asymmetric(
+                        insertion: .move(edge: .leading).combined(with: .opacity),
+                        removal: .move(edge: .leading).combined(with: .opacity)
+                    ))
+            }
+        }
+        .clipped()
+    }
+    
+    private var optionsMainView: some View {
         VStack(spacing: 0) {
             HStack(spacing: 8) {
                 CircularIconButton(
@@ -228,6 +258,7 @@ struct DeviceOptionsView: View {
                             
                             Picker("", selection: $options.newDisplayResolutionType.animation(.easeInOut(duration: 0.15))) {
                                 Text("res_default").tag("default")
+                                Text(verbatim: "2560 × 1440").tag("2560x1440")
                                 Text(verbatim: "1920 × 1080").tag("1920x1080")
                                 Text(verbatim: "1080 × 1920").tag("1080x1920")
                                 Text(verbatim: "1280 × 720").tag("1280x720")
@@ -264,9 +295,53 @@ struct DeviceOptionsView: View {
                             }
                             .transition(.opacity.combined(with: .move(edge: .top)))
                         }
+                        
+                        HStack(spacing: 8) {
+                            Text("opt_no_vd_system_decorations")
+                                .font(.system(size: 12))
+                                .foregroundStyle(.secondary)
+                                .lineLimit(1)
+                            
+                            Spacer(minLength: 8)
+                            
+                            Toggle("", isOn: $options.noVDSystemDecorations)
+                                .labelsHidden()
+                                .toggleStyle(.switch)
+                                .controlSize(.mini)
+                        }
+                        .help(Text("help_no_vd_system_decorations"))
                     }
                     .padding(.leading, 36)
                     .padding(.trailing, 14)
+                    .padding(.top, 2)
+                    .padding(.bottom, 6)
+                    .transition(.opacity.combined(with: .move(edge: .top)))
+                }
+                
+                OptionToggleRow(
+                    title: "opt_start_app",
+                    systemImage: "square.grid.2x2",
+                    isOn: $options.startApp.animation(.easeInOut(duration: 0.16))
+                )
+                .onChange(of: options.startApp) { _, enabled in
+                    if enabled {
+                        monitor.fetchInstalledApps(for: device)
+                    }
+                }
+                
+                if options.startApp {
+                    StartAppPickerTriggerRow(
+                        selectedName: options.startAppName,
+                        selectedPackage: options.startAppPackage,
+                        isLoading: monitor.loadingAppsForDevice.contains(device.id)
+                    ) {
+                        monitor.fetchInstalledApps(for: device)
+                        withAnimation(.easeInOut(duration: 0.18)) {
+                            isPickingApp = true
+                        }
+                    }
+                    .padding(.leading, 30)
+                    .padding(.trailing, 8)
                     .padding(.top, 2)
                     .padding(.bottom, 6)
                     .transition(.opacity.combined(with: .move(edge: .top)))
@@ -302,6 +377,7 @@ struct DeviceOptionsView: View {
                     systemImage: "speaker.slash",
                     isOn: $options.noAudio
                 )
+                .help(Text("help_no_audio"))
             }
             .padding(.bottom, 6)
             
@@ -355,6 +431,69 @@ struct DeviceOptionsView: View {
             newProfileName = ""
             isSavingProfile = false
             isProfileNameFocused = false
+        }
+    }
+}
+
+private struct StartAppPickerTriggerRow: View {
+    let selectedName: String
+    let selectedPackage: String
+    let isLoading: Bool
+    let action: () -> Void
+    
+    @State private var isHovering = false
+    
+    private var hasSelection: Bool {
+        !selectedPackage.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+    
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 6) {
+                VStack(alignment: .leading, spacing: 1) {
+                    if hasSelection {
+                        Text(selectedName.isEmpty ? selectedPackage : selectedName)
+                            .font(.system(size: 12, weight: .medium))
+                            .foregroundStyle(.primary)
+                            .lineLimit(1)
+                        
+                        if !selectedName.isEmpty && selectedName != selectedPackage {
+                            Text(selectedPackage)
+                                .font(.system(size: 10.5))
+                                .foregroundStyle(.secondary)
+                                .lineLimit(1)
+                                .truncationMode(.middle)
+                        }
+                    } else {
+                        Text("btn_choose_app")
+                            .font(.system(size: 12))
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                
+                Spacer(minLength: 4)
+                
+                if isLoading {
+                    ProgressView()
+                        .controlSize(.mini)
+                } else {
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 10, weight: .semibold))
+                        .foregroundStyle(.tertiary)
+                }
+            }
+            .padding(.horizontal, 8)
+            .padding(.vertical, 5)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(
+                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                    .fill(Color.primary.opacity(isHovering ? 0.1 : 0.05))
+            )
+            .contentShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+        }
+        .buttonStyle(.plain)
+        .onHover { hovering in
+            isHovering = hovering
         }
     }
 }

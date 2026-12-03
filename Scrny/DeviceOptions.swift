@@ -15,6 +15,10 @@ class DeviceOptions: ObservableObject {
     @Published var newDisplayResolutionType: String = "default"
     @Published var newDisplayCustomWidth: String = "1920"
     @Published var newDisplayCustomHeight: String = "1080"
+    @Published var noVDSystemDecorations: Bool = false
+    @Published var startApp: Bool = false
+    @Published var startAppPackage: String = ""
+    @Published var startAppName: String = ""
     
     var activeOptionsCount: Int {
         configuration.activeOptionsCount
@@ -35,7 +39,11 @@ class DeviceOptions: ObservableObject {
             newDisplay: newDisplay,
             newDisplayResolutionType: newDisplayResolutionType,
             newDisplayCustomWidth: newDisplayCustomWidth,
-            newDisplayCustomHeight: newDisplayCustomHeight
+            newDisplayCustomHeight: newDisplayCustomHeight,
+            noVDSystemDecorations: noVDSystemDecorations,
+            startApp: startApp,
+            startAppPackage: startAppPackage,
+            startAppName: startAppName
         )
     }
     
@@ -50,6 +58,10 @@ class DeviceOptions: ObservableObject {
         newDisplayResolutionType = config.newDisplayResolutionType
         newDisplayCustomWidth = config.newDisplayCustomWidth
         newDisplayCustomHeight = config.newDisplayCustomHeight
+        noVDSystemDecorations = config.noVDSystemDecorations
+        startApp = config.startApp
+        startAppPackage = config.startAppPackage
+        startAppName = config.startAppName
     }
     
     func resetToDefaults() {
@@ -91,6 +103,10 @@ class DeviceOptions: ObservableObject {
         defaults.set(newDisplayResolutionType, forKey: prefix + "newDisplayResolutionType")
         defaults.set(newDisplayCustomWidth, forKey: prefix + "newDisplayCustomWidth")
         defaults.set(newDisplayCustomHeight, forKey: prefix + "newDisplayCustomHeight")
+        defaults.set(noVDSystemDecorations, forKey: prefix + "noVDSystemDecorations")
+        defaults.set(startApp, forKey: prefix + "startApp")
+        defaults.set(startAppPackage, forKey: prefix + "startAppPackage")
+        defaults.set(startAppName, forKey: prefix + "startAppName")
     }
     
     private func load(for deviceId: String) {
@@ -126,6 +142,18 @@ class DeviceOptions: ObservableObject {
         }
         if let customHeight = defaults.string(forKey: prefix + "newDisplayCustomHeight") {
             newDisplayCustomHeight = customHeight
+        }
+        if defaults.object(forKey: prefix + "noVDSystemDecorations") != nil {
+            noVDSystemDecorations = defaults.bool(forKey: prefix + "noVDSystemDecorations")
+        }
+        if defaults.object(forKey: prefix + "startApp") != nil {
+            startApp = defaults.bool(forKey: prefix + "startApp")
+        }
+        if let pkg = defaults.string(forKey: prefix + "startAppPackage") {
+            startAppPackage = pkg
+        }
+        if let name = defaults.string(forKey: prefix + "startAppName") {
+            startAppName = name
         }
     }
 }
