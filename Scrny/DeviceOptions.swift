@@ -7,10 +7,13 @@ class DeviceOptions: ObservableObject {
     
     @Published var alwaysOnTop: Bool = false
     @Published var fullscreen: Bool = false
+    @Published var windowBorderless: Bool = false
     @Published var noControl: Bool = false
     @Published var stayAwake: Bool = false
-    @Published var noAudio: Bool = false
+    @Published var audioMode: String = "forward"
     @Published var turnScreenOff: Bool = false
+    @Published var powerOffOnClose: Bool = false
+    @Published var noPowerOn: Bool = false
     @Published var newDisplay: Bool = false
     @Published var newDisplayResolutionType: String = "default"
     @Published var newDisplayCustomWidth: String = "1920"
@@ -25,9 +28,20 @@ class DeviceOptions: ObservableObject {
     @Published var startAppPackage: String = ""
     @Published var startAppName: String = ""
     @Published var startAppForceStop: Bool = false
+    @Published var showTouches: Bool = false
+    @Published var noClipboardAutosync: Bool = false
+    @Published var maxFps: String = "auto"
+    @Published var maxSize: String = "unlimited"
+    @Published var videoBitRate: String = "default"
+    @Published var videoCodec: String = "default"
+    @Published var extraArgs: String = ""
     
     var activeOptionsCount: Int {
         configuration.activeOptionsCount
+    }
+    
+    var advancedOptionsCount: Int {
+        configuration.advancedOptionsCount
     }
     
     var hasCustomOptions: Bool {
@@ -38,10 +52,13 @@ class DeviceOptions: ObservableObject {
         LaunchConfiguration(
             alwaysOnTop: alwaysOnTop,
             fullscreen: fullscreen,
+            windowBorderless: windowBorderless,
             noControl: noControl,
             stayAwake: stayAwake,
-            noAudio: noAudio,
+            audioMode: audioMode,
             turnScreenOff: turnScreenOff,
+            powerOffOnClose: powerOffOnClose,
+            noPowerOn: noPowerOn,
             newDisplay: newDisplay,
             newDisplayResolutionType: newDisplayResolutionType,
             newDisplayCustomWidth: newDisplayCustomWidth,
@@ -55,17 +72,27 @@ class DeviceOptions: ObservableObject {
             startApp: startApp,
             startAppPackage: startAppPackage,
             startAppName: startAppName,
-            startAppForceStop: startAppForceStop
+            startAppForceStop: startAppForceStop,
+            showTouches: showTouches,
+            noClipboardAutosync: noClipboardAutosync,
+            maxFps: maxFps,
+            maxSize: maxSize,
+            videoBitRate: videoBitRate,
+            videoCodec: videoCodec,
+            extraArgs: extraArgs
         )
     }
     
     func apply(_ config: LaunchConfiguration) {
         alwaysOnTop = config.alwaysOnTop
         fullscreen = config.fullscreen
+        windowBorderless = config.windowBorderless
         noControl = config.noControl
         stayAwake = config.stayAwake
-        noAudio = config.noAudio
+        audioMode = config.audioMode
         turnScreenOff = config.turnScreenOff
+        powerOffOnClose = config.powerOffOnClose
+        noPowerOn = config.noPowerOn
         newDisplay = config.newDisplay
         newDisplayResolutionType = config.newDisplayResolutionType
         newDisplayCustomWidth = config.newDisplayCustomWidth
@@ -80,6 +107,13 @@ class DeviceOptions: ObservableObject {
         startAppPackage = config.startAppPackage
         startAppName = config.startAppName
         startAppForceStop = config.startAppForceStop
+        showTouches = config.showTouches
+        noClipboardAutosync = config.noClipboardAutosync
+        maxFps = config.maxFps
+        maxSize = config.maxSize
+        videoBitRate = config.videoBitRate
+        videoCodec = config.videoCodec
+        extraArgs = config.extraArgs
     }
     
     func resetToDefaults() {
@@ -113,10 +147,13 @@ class DeviceOptions: ObservableObject {
         
         defaults.set(alwaysOnTop, forKey: prefix + "alwaysOnTop")
         defaults.set(fullscreen, forKey: prefix + "fullscreen")
+        defaults.set(windowBorderless, forKey: prefix + "windowBorderless")
         defaults.set(noControl, forKey: prefix + "noControl")
         defaults.set(stayAwake, forKey: prefix + "stayAwake")
-        defaults.set(noAudio, forKey: prefix + "noAudio")
+        defaults.set(audioMode, forKey: prefix + "audioMode")
         defaults.set(turnScreenOff, forKey: prefix + "turnScreenOff")
+        defaults.set(powerOffOnClose, forKey: prefix + "powerOffOnClose")
+        defaults.set(noPowerOn, forKey: prefix + "noPowerOn")
         defaults.set(newDisplay, forKey: prefix + "newDisplay")
         defaults.set(newDisplayResolutionType, forKey: prefix + "newDisplayResolutionType")
         defaults.set(newDisplayCustomWidth, forKey: prefix + "newDisplayCustomWidth")
@@ -131,6 +168,13 @@ class DeviceOptions: ObservableObject {
         defaults.set(startAppPackage, forKey: prefix + "startAppPackage")
         defaults.set(startAppName, forKey: prefix + "startAppName")
         defaults.set(startAppForceStop, forKey: prefix + "startAppForceStop")
+        defaults.set(showTouches, forKey: prefix + "showTouches")
+        defaults.set(noClipboardAutosync, forKey: prefix + "noClipboardAutosync")
+        defaults.set(maxFps, forKey: prefix + "maxFps")
+        defaults.set(maxSize, forKey: prefix + "maxSize")
+        defaults.set(videoBitRate, forKey: prefix + "videoBitRate")
+        defaults.set(videoCodec, forKey: prefix + "videoCodec")
+        defaults.set(extraArgs, forKey: prefix + "extraArgs")
     }
     
     private func load(for deviceId: String) {
@@ -143,17 +187,28 @@ class DeviceOptions: ObservableObject {
         if defaults.object(forKey: prefix + "fullscreen") != nil {
             fullscreen = defaults.bool(forKey: prefix + "fullscreen")
         }
+        if defaults.object(forKey: prefix + "windowBorderless") != nil {
+            windowBorderless = defaults.bool(forKey: prefix + "windowBorderless")
+        }
         if defaults.object(forKey: prefix + "noControl") != nil {
             noControl = defaults.bool(forKey: prefix + "noControl")
         }
         if defaults.object(forKey: prefix + "stayAwake") != nil {
             stayAwake = defaults.bool(forKey: prefix + "stayAwake")
         }
-        if defaults.object(forKey: prefix + "noAudio") != nil {
-            noAudio = defaults.bool(forKey: prefix + "noAudio")
+        if let savedAudioMode = defaults.string(forKey: prefix + "audioMode") {
+            audioMode = savedAudioMode
+        } else if defaults.object(forKey: prefix + "noAudio") != nil {
+            audioMode = defaults.bool(forKey: prefix + "noAudio") ? "device" : "forward"
         }
         if defaults.object(forKey: prefix + "turnScreenOff") != nil {
             turnScreenOff = defaults.bool(forKey: prefix + "turnScreenOff")
+        }
+        if defaults.object(forKey: prefix + "powerOffOnClose") != nil {
+            powerOffOnClose = defaults.bool(forKey: prefix + "powerOffOnClose")
+        }
+        if defaults.object(forKey: prefix + "noPowerOn") != nil {
+            noPowerOn = defaults.bool(forKey: prefix + "noPowerOn")
         }
         if defaults.object(forKey: prefix + "newDisplay") != nil {
             newDisplay = defaults.bool(forKey: prefix + "newDisplay")
@@ -196,6 +251,27 @@ class DeviceOptions: ObservableObject {
         }
         if defaults.object(forKey: prefix + "startAppForceStop") != nil {
             startAppForceStop = defaults.bool(forKey: prefix + "startAppForceStop")
+        }
+        if defaults.object(forKey: prefix + "showTouches") != nil {
+            showTouches = defaults.bool(forKey: prefix + "showTouches")
+        }
+        if defaults.object(forKey: prefix + "noClipboardAutosync") != nil {
+            noClipboardAutosync = defaults.bool(forKey: prefix + "noClipboardAutosync")
+        }
+        if let savedFps = defaults.string(forKey: prefix + "maxFps") {
+            maxFps = savedFps
+        }
+        if let savedSize = defaults.string(forKey: prefix + "maxSize") {
+            maxSize = savedSize
+        }
+        if let savedBitRate = defaults.string(forKey: prefix + "videoBitRate") {
+            videoBitRate = savedBitRate
+        }
+        if let savedCodec = defaults.string(forKey: prefix + "videoCodec") {
+            videoCodec = savedCodec
+        }
+        if let savedExtra = defaults.string(forKey: prefix + "extraArgs") {
+            extraArgs = savedExtra
         }
     }
 }

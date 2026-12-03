@@ -8,6 +8,7 @@ struct DeviceOptionsView: View {
     @ObservedObject var options: DeviceOptions
     @State private var isSavingProfile = false
     @State private var isPickingApp = false
+    @State private var isAdvancedExpanded = false
     @State private var newProfileName = ""
     @State private var bodyContentHeight: CGFloat = 0
     @FocusState private var isProfileNameFocused: Bool
@@ -241,6 +242,13 @@ struct DeviceOptionsView: View {
                 )
                 
                 OptionToggleRow(
+                    title: "opt_window_borderless",
+                    systemImage: "macwindow",
+                    isOn: $options.windowBorderless
+                )
+                .help(Text("help_window_borderless"))
+                
+                OptionToggleRow(
                     title: "opt_new_display",
                     systemImage: "rectangle.badge.plus",
                     isOn: $options.newDisplay.animation(.easeInOut(duration: 0.16))
@@ -427,6 +435,34 @@ struct DeviceOptionsView: View {
             VStack(spacing: 0) {
                 SectionHeader(title: "section_device_audio")
                 
+                HStack(spacing: 8) {
+                    Image(systemName: audioModeIcon)
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(.secondary)
+                        .frame(width: 16, alignment: .center)
+                    
+                    Text("label_audio_mode")
+                        .font(.system(size: 13))
+                        .foregroundStyle(.primary)
+                        .lineLimit(1)
+                    
+                    Spacer(minLength: 8)
+                    
+                    Picker("", selection: $options.audioMode) {
+                        Text("audio_mode_forward").tag("forward")
+                        Text("audio_mode_duplicate").tag("duplicate")
+                        Text("audio_mode_device").tag("device")
+                        Text("audio_mode_mic").tag("mic")
+                    }
+                    .labelsHidden()
+                    .pickerStyle(.menu)
+                    .controlSize(.small)
+                    .fixedSize()
+                }
+                .padding(.horizontal, 14)
+                .padding(.vertical, 5)
+                .help(Text("help_audio_mode"))
+                
                 OptionToggleRow(
                     title: "opt_stay_awake",
                     systemImage: "bolt",
@@ -440,19 +476,157 @@ struct DeviceOptionsView: View {
                 )
                 
                 OptionToggleRow(
+                    title: "opt_power_off_on_close",
+                    systemImage: "power",
+                    isOn: $options.powerOffOnClose
+                )
+                .help(Text("help_power_off_on_close"))
+                
+                OptionToggleRow(
+                    title: "opt_no_power_on",
+                    systemImage: "moon.zzz",
+                    isOn: $options.noPowerOn
+                )
+                .help(Text("help_no_power_on"))
+                
+                OptionToggleRow(
                     title: "opt_read_only",
                     systemImage: "eye",
                     isOn: $options.noControl
                 )
-                
-                OptionToggleRow(
-                    title: "opt_no_audio",
-                    systemImage: "speaker.slash",
-                    isOn: $options.noAudio
-                )
-                .help(Text("help_no_audio"))
             }
             .padding(.bottom, 6)
+            
+            PopoverDivider()
+            
+            VStack(spacing: 0) {
+                Button(action: {
+                    withAnimation(.easeInOut(duration: 0.16)) {
+                        isAdvancedExpanded.toggle()
+                    }
+                }) {
+                    HStack(spacing: 6) {
+                        Text("section_advanced")
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundStyle(.secondary)
+                        
+                        if !isAdvancedExpanded && options.advancedOptionsCount > 0 {
+                            Text("\(options.advancedOptionsCount)")
+                                .font(.system(size: 10, weight: .semibold))
+                                .monospacedDigit()
+                                .foregroundStyle(Color.accentColor)
+                                .padding(.horizontal, 5)
+                                .padding(.vertical, 1)
+                                .background(
+                                    Capsule()
+                                        .fill(Color.accentColor.opacity(0.14))
+                                )
+                        }
+                        
+                        Spacer()
+                        
+                        Image(systemName: "chevron.right")
+                            .font(.system(size: 10, weight: .semibold))
+                            .foregroundStyle(.tertiary)
+                            .rotationEffect(.degrees(isAdvancedExpanded ? 90 : 0))
+                    }
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 8)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                
+                if isAdvancedExpanded {
+                    VStack(spacing: 0) {
+                        OptionPickerRow(
+                            title: "label_max_fps",
+                            systemImage: "speedometer",
+                            helpKey: "help_max_fps",
+                            selection: $options.maxFps
+                        ) {
+                            Text("opt_auto").tag("auto")
+                            Text(verbatim: "30 fps").tag("30")
+                            Text(verbatim: "60 fps").tag("60")
+                            Text(verbatim: "120 fps").tag("120")
+                        }
+                        
+                        OptionPickerRow(
+                            title: "label_max_size",
+                            systemImage: "arrow.up.left.and.down.right.magnifyingglass",
+                            helpKey: "help_max_size",
+                            selection: $options.maxSize
+                        ) {
+                            Text("opt_unlimited").tag("unlimited")
+                            Text(verbatim: "1024 px").tag("1024")
+                            Text(verbatim: "1440 px").tag("1440")
+                            Text(verbatim: "1920 px").tag("1920")
+                        }
+                        
+                        OptionPickerRow(
+                            title: "label_video_bitrate",
+                            systemImage: "waveform.path",
+                            helpKey: "help_video_bitrate",
+                            selection: $options.videoBitRate
+                        ) {
+                            Text("res_default").tag("default")
+                            Text(verbatim: "4 Mbps").tag("4M")
+                            Text(verbatim: "8 Mbps").tag("8M")
+                            Text(verbatim: "16 Mbps").tag("16M")
+                            Text(verbatim: "24 Mbps").tag("24M")
+                        }
+                        
+                        OptionPickerRow(
+                            title: "label_video_codec",
+                            systemImage: "film",
+                            helpKey: "help_video_codec",
+                            selection: $options.videoCodec
+                        ) {
+                            Text("res_default").tag("default")
+                            Text(verbatim: "H.264").tag("h264")
+                            Text(verbatim: "H.265").tag("h265")
+                            Text(verbatim: "AV1").tag("av1")
+                        }
+                        
+                        OptionToggleRow(
+                            title: "opt_show_touches",
+                            systemImage: "hand.tap",
+                            isOn: $options.showTouches
+                        )
+                        .help(Text("help_show_touches"))
+                        
+                        OptionToggleRow(
+                            title: "opt_no_clipboard_autosync",
+                            systemImage: "doc.on.clipboard",
+                            isOn: $options.noClipboardAutosync
+                        )
+                        .help(Text("help_no_clipboard_autosync"))
+                        
+                        VStack(alignment: .leading, spacing: 4) {
+                            HStack(spacing: 8) {
+                                Image(systemName: "terminal")
+                                    .font(.system(size: 12, weight: .medium))
+                                    .foregroundStyle(.secondary)
+                                    .frame(width: 16, alignment: .center)
+                                
+                                Text("label_extra_flags")
+                                    .font(.system(size: 12.5))
+                                    .foregroundStyle(.primary)
+                            }
+                            
+                            TextField("placeholder_extra_flags", text: $options.extraArgs)
+                                .textFieldStyle(.roundedBorder)
+                                .controlSize(.small)
+                                .font(.system(size: 11.5, design: .monospaced))
+                        }
+                        .padding(.horizontal, 14)
+                        .padding(.top, 5)
+                        .padding(.bottom, 8)
+                        .help(Text("help_extra_flags"))
+                    }
+                    .clipped()
+                    .transition(.opacity)
+                }
+            }
             
             if !monitor.profiles.isEmpty {
                 PopoverDivider()
@@ -485,6 +659,17 @@ struct DeviceOptionsView: View {
                 }
                 .padding(.bottom, 6)
             }
+        }
+    }
+    
+    private var audioModeIcon: String {
+        switch options.audioMode {
+        case "device":
+            return "speaker.slash"
+        case "mic":
+            return "mic"
+        default:
+            return "speaker.wave.2"
         }
     }
     
@@ -707,6 +892,41 @@ private struct DeviceProfileRow: View {
                 isHoveringRow = hovering
             }
         }
+    }
+}
+
+private struct OptionPickerRow<Content: View>: View {
+    let title: LocalizedStringKey
+    let systemImage: String
+    let helpKey: LocalizedStringKey
+    @Binding var selection: String
+    @ViewBuilder let content: () -> Content
+    
+    var body: some View {
+        HStack(spacing: 8) {
+            Image(systemName: systemImage)
+                .font(.system(size: 12, weight: .medium))
+                .foregroundStyle(.secondary)
+                .frame(width: 16, alignment: .center)
+            
+            Text(title)
+                .font(.system(size: 12.5))
+                .foregroundStyle(.primary)
+                .lineLimit(1)
+            
+            Spacer(minLength: 8)
+            
+            Picker("", selection: $selection) {
+                content()
+            }
+            .labelsHidden()
+            .pickerStyle(.menu)
+            .controlSize(.small)
+            .fixedSize()
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 4)
+        .help(Text(helpKey))
     }
 }
 
