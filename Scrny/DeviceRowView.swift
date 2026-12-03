@@ -1,181 +1,230 @@
 import SwiftUI
+import AppKit
 
 struct DeviceRowView: View {
     @ObservedObject var monitor: DeviceMonitor
     let device: Device
     let systemImage: String
+    let onInspectOptions: () -> Void
     
     @ObservedObject var options: DeviceOptions
-    @State private var isExpanded: Bool = false
-    @State private var isHovering = false
+    @State private var isHoveringRow = false
     
-    init(monitor: DeviceMonitor, device: Device, systemImage: String) {
+    init(
+        monitor: DeviceMonitor,
+        device: Device,
+        systemImage: String,
+        onInspectOptions: @escaping () -> Void
+    ) {
         self.monitor = monitor
         self.device = device
         self.systemImage = systemImage
+        self.onInspectOptions = onInspectOptions
         self.options = monitor.options(for: device.id)
     }
     
+    private var isSessionActive: Bool {
+        monitor.activeSessions.contains(device.id)
+    }
+    
+    private var canInteract: Bool {
+        device.isAvailable && monitor.scrcpyPath != nil
+    }
+    
     var body: some View {
-        let isSessionActive = monitor.activeSessions.contains(device.id)
-        
-        VStack(spacing: 0) {
-            // Main Card Item
+        HStack(spacing: 8) {
+            // Primary click target: launches or stops scrcpy directly (Control Center Bluetooth/Display pattern)
             Button(action: {
-                withAnimation(.easeInOut(duration: 0.15)) {
-                    isExpanded.toggle()
-                    monitor.selectedDeviceID = device.id
-                }
+                monitor.selectedDeviceID = device.id
+                monitor.toggleSession(for: device)
             }) {
-                HStack(spacing: 12) {
-                    Image(systemName: systemImage)
-                        .font(.title3)
-                        .foregroundColor(monitor.selectedDeviceID == device.id ? .accentColor : .primary)
-                    
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(device.shortName)
-                            .font(.body)
-                            .fontWeight(.medium)
-                        Text(device.serial)
-                            .font(.caption2)
-                            .foregroundColor(.secondary)
+                HStack(spacing: 10) {
+                    // 28x28 circular Control Center status badge
+                    ZStack {
+                        Circle()
+                            .fill(badgeBackground)
+                            .frame(width: 28, height: 28)
+                        
+                        Image(systemName: systemImage)
+                            .font(.system(size: 13, weight: .medium))
+                            .foregroundStyle(badgeForeground)
                     }
                     
-                    Spacer()
+                    // Device title & compact status subtitle
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(device.shortName)
+                            .font(.system(size: 13, weight: .medium))
+                            .foregroundStyle(device.isAvailable ? .primary : .secondary)
+                            .lineLimit(1)
+                            .truncationMode(.tail)
+                        
+                        subtitleView
+                    }
                     
-                    Image(systemName: isExpanded ? "chevron.up" : "chevron.down")
-                        .font(.caption)
-                        .foregroundColor(.secondary)
+                    Spacer(minLength: 4)
+                    
+                    // Subtle action state cue on hover or when active
+                    if canInteract {
+                        actionStateIndicator
+                    }
                 }
-                .padding(.horizontal, 12)
-                .padding(.vertical, 10)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            .disabled(!canInteract)
+            .help(rowHelpText)
             
-            // Expanded Settings Section
-            if isExpanded {
-                Divider()
-                    .padding(.horizontal, 12)
-                
-                VStack(alignment: .leading, spacing: 8) {
-                    Text("header_launch_options")
-                        .font(.system(size: 9))
-                        .fontWeight(.bold)
-                        .foregroundColor(.secondary)
-                        .padding(.top, 6)
-                    
-                    // Options grid
-                    LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], alignment: .leading, spacing: 10) {
-                        Toggle("opt_always_on_top", isOn: $options.alwaysOnTop)
-                        Toggle("opt_fullscreen", isOn: $options.fullscreen)
-                        Toggle("opt_read_only", isOn: $options.noControl)
-                        Toggle("opt_stay_awake", isOn: $options.stayAwake)
-                        Toggle("opt_no_audio", isOn: $options.noAudio)
-                        Toggle("opt_turn_screen_off", isOn: $options.turnScreenOff)
-                        Toggle("opt_new_display", isOn: $options.newDisplay)
-                    }
-                    .font(.footnote)
-                    .toggleStyle(.checkbox)
-                    .disabled(isSessionActive)
-                    
-                    if options.newDisplay {
-                        VStack(alignment: .leading, spacing: 6) {
-                            HStack(spacing: 8) {
-                                Text("label_resolution")
-                                    .font(.caption)
-                                    .foregroundColor(.secondary)
-                                
-                                Picker("", selection: $options.newDisplayResolutionType) {
-                                    Text("res_default").tag("default")
-                                    Text("1920 x 1080").tag("1920x1080")
-                                    Text("1080 x 1920").tag("1080x1920")
-                                    Text("1280 x 720").tag("1280x720")
-                                    Text("720 x 1280").tag("720x1280")
-                                    Text("res_custom").tag("custom")
-                                }
-                                .labelsHidden()
-                                .frame(width: 140)
-                            }
-                            
-                            if options.newDisplayResolutionType == "custom" {
-                                HStack(spacing: 6) {
-                                    TextField("lbl_width", text: $options.newDisplayCustomWidth)
-                                        .textFieldStyle(.roundedBorder)
-                                        .frame(width: 70)
-                                    Text("x")
-                                        .font(.caption)
-                                        .foregroundColor(.secondary)
-                                    TextField("lbl_height", text: $options.newDisplayCustomHeight)
-                                        .textFieldStyle(.roundedBorder)
-                                        .frame(width: 70)
-                                }
-                                .padding(.leading, 70)
-                            }
-                        }
-                        .padding(.top, 4)
-                        .padding(.leading, 12)
-                        .disabled(isSessionActive)
-                    }
-                    
-                    Divider()
-                        .padding(.vertical, 4)
-                    
-                    if isSessionActive {
-                        // Stop Button for this specific device
-                        Button(action: {
-                            monitor.stopScrcpy(for: device)
-                        }) {
-                            HStack {
-                                Spacer()
-                                Image(systemName: "stop.fill")
-                                Text(String(format: NSLocalizedString("btn_stop_device_now", comment: ""), device.shortName))
-                                    .fontWeight(.semibold)
-                                Spacer()
-                            }
-                        }
-                        .buttonStyle(.borderedProminent)
-                        .controlSize(.regular)
-                        .tint(.red)
-                        .padding(.bottom, 6)
-                    } else {
-                        // Launch Button for this specific device
-                        Button(action: {
-                            monitor.launchScrcpy(for: device)
-                        }) {
-                            HStack {
-                                Spacer()
-                                Image(systemName: "play.fill")
-                                Text(String(format: NSLocalizedString("btn_launch_device_now", comment: ""), device.shortName))
-                                    .fontWeight(.semibold)
-                                Spacer()
-                            }
-                        }
-                        .buttonStyle(.borderedProminent)
-                        .controlSize(.regular)
-                        .padding(.bottom, 6)
-                    }
+            // Trailing options button
+            CircularIconButton(
+                systemImage: "slider.horizontal.3",
+                size: 26,
+                iconSize: 11.5,
+                tint: .secondary,
+                isHighlighted: options.hasCustomOptions,
+                action: {
+                    monitor.selectedDeviceID = device.id
+                    onInspectOptions()
                 }
-                .padding(.horizontal, 14)
-                .background(Color(NSColor.controlBackgroundColor).opacity(0.15))
-            }
+            )
+            .help(Text("help_launch_options"))
         }
+        .padding(.horizontal, 8)
+        .padding(.vertical, 6)
         .background(
-            RoundedRectangle(cornerRadius: 8)
-                .fill(monitor.selectedDeviceID == device.id ?
-                      Color.accentColor.opacity(0.12) :
-                      (isHovering ? Color(NSColor.controlColor).opacity(0.6) : Color(NSColor.controlBackgroundColor).opacity(0.15)))
+            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                .fill(rowBackground)
         )
-        .overlay(
-            RoundedRectangle(cornerRadius: 8)
-                .stroke(monitor.selectedDeviceID == device.id ?
-                        Color.accentColor.opacity(0.5) :
-                        Color.secondary.opacity(0.15), lineWidth: 1)
-        )
+        .padding(.horizontal, 6)
         .onHover { hovering in
-            withAnimation(.easeInOut(duration: 0.1)) {
-                isHovering = hovering
+            withAnimation(.easeInOut(duration: 0.12)) {
+                isHoveringRow = hovering
             }
         }
+        .contextMenu {
+            if canInteract {
+                Button(action: {
+                    monitor.toggleSession(for: device)
+                }) {
+                    Label(
+                        isSessionActive ? LocalizedStringKey("ctx_stop_mirroring") : LocalizedStringKey("ctx_mirror_device"),
+                        systemImage: isSessionActive ? "stop.fill" : "play.fill"
+                    )
+                }
+            }
+            
+            Button(action: {
+                monitor.selectedDeviceID = device.id
+                onInspectOptions()
+            }) {
+                Label("ctx_launch_options", systemImage: "slider.horizontal.3")
+            }
+            
+            Divider()
+            
+            Button(action: {
+                NSPasteboard.general.clearContents()
+                NSPasteboard.general.setString(device.serial, forType: .string)
+            }) {
+                Label("ctx_copy_serial", systemImage: "doc.on.doc")
+            }
+            
+            if options.hasCustomOptions && !isSessionActive {
+                Button(action: {
+                    options.resetToDefaults()
+                }) {
+                    Label("ctx_reset_options", systemImage: "arrow.counterclockwise")
+                }
+            }
+        }
+    }
+    
+    @ViewBuilder
+    private var subtitleView: some View {
+        if isSessionActive {
+            HStack(spacing: 4) {
+                Circle()
+                    .fill(Color.green)
+                    .frame(width: 6, height: 6)
+                Text("status_mirroring")
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(.secondary)
+            }
+        } else if let statusLabel = device.statusLabel {
+            Text(statusLabel)
+                .font(.system(size: 11))
+                .foregroundStyle(.orange)
+                .lineLimit(1)
+        } else {
+            HStack(spacing: 4) {
+                Text(device.serial)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                
+                if options.hasCustomOptions {
+                    Text("·")
+                    Text(
+                        options.activeOptionsCount == 1
+                            ? NSLocalizedString("status_one_option", comment: "")
+                            : String(format: NSLocalizedString("status_many_options", comment: ""), options.activeOptionsCount)
+                    )
+                }
+            }
+            .font(.system(size: 11))
+            .foregroundStyle(.secondary)
+        }
+    }
+    
+    @ViewBuilder
+    private var actionStateIndicator: some View {
+        if isSessionActive {
+            Image(systemName: isHoveringRow ? "stop.fill" : "waveform")
+                .font(.system(size: 10.5, weight: .semibold))
+                .foregroundStyle(isHoveringRow ? Color.red : Color.accentColor)
+                .frame(width: 20, height: 20)
+                .transition(.opacity)
+        } else if isHoveringRow {
+            Image(systemName: "play.fill")
+                .font(.system(size: 10, weight: .semibold))
+                .foregroundStyle(.secondary)
+                .frame(width: 20, height: 20)
+                .transition(.opacity)
+        }
+    }
+    
+    private var badgeBackground: Color {
+        if isSessionActive {
+            return .accentColor
+        }
+        if !device.isAvailable {
+            return Color.primary.opacity(0.05)
+        }
+        return Color.primary.opacity(isHoveringRow ? 0.14 : 0.09)
+    }
+    
+    private var badgeForeground: Color {
+        if isSessionActive {
+            return .white
+        }
+        return device.isAvailable ? .primary : .secondary
+    }
+    
+    private var rowBackground: Color {
+        if isHoveringRow {
+            return Color.primary.opacity(0.08)
+        }
+        return Color.clear
+    }
+    
+    private var rowHelpText: Text {
+        if !device.isAvailable {
+            return Text(device.statusLabel ?? device.status)
+        }
+        if monitor.scrcpyPath == nil {
+            return Text("err_scrcpy_not_found")
+        }
+        if isSessionActive {
+            return Text(String(format: NSLocalizedString("help_stop_device", comment: ""), device.shortName))
+        }
+        return Text(String(format: NSLocalizedString("help_mirror_device", comment: ""), device.shortName))
     }
 }

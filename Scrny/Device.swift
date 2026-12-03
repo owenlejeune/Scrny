@@ -6,6 +6,23 @@ struct Device: Identifiable, Equatable {
     let status: String
     let model: String?
     
+    var isAvailable: Bool {
+        status == "device"
+    }
+    
+    var statusLabel: String? {
+        switch status {
+        case "device":
+            return nil
+        case "unauthorized":
+            return NSLocalizedString("status_unauthorized", comment: "")
+        case "offline":
+            return NSLocalizedString("status_offline", comment: "")
+        default:
+            return status.capitalized
+        }
+    }
+    
     var isEmulator: Bool {
         let lowerSerial = serial.lowercased()
         return lowerSerial.contains("emulator") ||

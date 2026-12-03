@@ -1,13 +1,15 @@
 import SwiftUI
 
 struct SectionHeader: View {
-    let title: String
+    let title: LocalizedStringKey
+    
     var body: some View {
         Text(title)
-            .font(.subheadline)
-            .fontWeight(.bold)
-            .foregroundColor(.secondary)
-            .padding(.leading, 4)
-            .padding(.top, 6)
+            .font(.system(size: 11, weight: .semibold))
+            .foregroundStyle(.secondary)
+            .padding(.horizontal, 14)
+            .padding(.top, 8)
+            .padding(.bottom, 3)
+            .frame(maxWidth: .infinity, alignment: .leading)
     }
 }

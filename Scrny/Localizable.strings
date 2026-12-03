@@ -1,23 +1,45 @@
 /* App General */
 "app_title" = "Scrny";
 "btn_refresh" = "Refresh";
-"btn_refreshing" = "Refreshing...";
+"btn_refresh_devices" = "Refresh Devices";
+"btn_refreshing" = "Refreshing…";
 "btn_quit" = "Quit Scrny";
-"help_refresh" = "Refresh devices";
+"btn_stop_all_sessions" = "Stop All Sessions";
+"help_refresh" = "Refresh Devices (⌘R)";
+"help_back" = "Back";
+"help_launch_options" = "Launch Options";
+"help_mirror_device" = "Mirror %@";
+"help_stop_device" = "Stop mirroring %@";
+"a11y_menubar_active" = "Scrny, %d active mirroring sessions";
 
 /* Warnings & Setup */
 "err_adb_not_found" = "ADB Not Found";
+"err_adb_hint" = "Install Android Platform Tools to detect devices.";
 "err_adb_setup_guide" = "ADB Setup Guide";
 "err_scrcpy_not_found" = "scrcpy Not Found";
+"err_scrcpy_hint" = "Install scrcpy to mirror connected devices.";
 "err_scrcpy_install" = "scrcpy Installation";
+"btn_setup" = "Guide";
+"btn_install" = "Install";
 
 /* Status States */
-"status_no_devices" = "No devices connected";
+"status_no_devices" = "No Devices Connected";
+"status_no_devices_hint" = "Connect an Android device via USB or start an emulator.";
+"status_mirroring" = "Mirroring";
+"status_mirroring_locked" = "Mirroring active — stop session to edit options";
+"status_unauthorized" = "Unauthorized — allow USB debugging";
+"status_offline" = "Offline";
+"status_one_active" = "1 Active";
+"status_many_active" = "%d Active";
+"status_one_option" = "1 option";
+"status_many_options" = "%d options";
 "btn_scan_again" = "Scan again";
 
 /* Sections */
-"section_physical" = "Physical Devices";
+"section_physical" = "Devices";
 "section_emulators" = "Emulators";
+"section_display_window" = "Display & Window";
+"section_device_audio" = "Device & Audio";
 
 /* Options */
 "header_launch_options" = "LAUNCH OPTIONS";
@@ -25,16 +47,22 @@
 "opt_fullscreen" = "Fullscreen";
 "opt_read_only" = "Read-Only";
 "opt_stay_awake" = "Stay Awake";
-"opt_no_audio" = "No Audio";
+"opt_no_audio" = "Mute Audio";
 "opt_turn_screen_off" = "Turn Screen Off";
 "opt_new_display" = "New Display";
-"label_resolution" = "Resolution:";
+"label_resolution" = "Resolution";
 "res_default" = "Default";
-"res_custom" = "Custom...";
+"res_custom" = "Custom…";
 "lbl_width" = "Width";
 "lbl_height" = "Height";
 
-/* Actions */
+/* Context Menu & Actions */
+"ctx_mirror_device" = "Mirror Device";
+"ctx_stop_mirroring" = "Stop Mirroring";
+"ctx_launch_options" = "Launch Options…";
+"ctx_copy_serial" = "Copy Serial Number";
+"ctx_reset_options" = "Reset to Defaults";
+"btn_mirror_device" = "Mirror %@";
 "btn_launch_device" = "Launch %@";
 "btn_launch_scrcpy" = "Launch scrcpy";
 "btn_launch_device_now" = "Launch %@ now";

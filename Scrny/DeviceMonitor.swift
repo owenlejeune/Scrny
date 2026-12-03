@@ -84,6 +84,7 @@ class DeviceMonitor: ObservableObject {
     
     func launchScrcpy(for device: Device) {
         guard let scrcpyPath = scrcpyPath else { return }
+        guard device.isAvailable else { return }
         guard runningProcesses[device.id] == nil else { return }
         
         let process = Process()
@@ -154,6 +155,20 @@ class DeviceMonitor: ObservableObject {
     func stopScrcpy(for device: Device) {
         if let process = runningProcesses[device.id] {
             process.terminate()
+        }
+    }
+    
+    func stopAllSessions() {
+        for process in runningProcesses.values {
+            process.terminate()
+        }
+    }
+    
+    func toggleSession(for device: Device) {
+        if activeSessions.contains(device.id) {
+            stopScrcpy(for: device)
+        } else {
+            launchScrcpy(for: device)
         }
     }
     

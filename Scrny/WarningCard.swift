@@ -1,44 +1,70 @@
 import SwiftUI
+import AppKit
 
 struct WarningCard: View {
-    let title: String
-    let actionUrl: String
-    let actionText: String
+    let title: LocalizedStringKey
+    var subtitle: LocalizedStringKey? = nil
+    var actionUrl: String? = nil
+    var actionText: LocalizedStringKey? = nil
+    
+    @State private var isHoveringLink = false
     
     var body: some View {
-        HStack {
+        HStack(spacing: 10) {
             Image(systemName: "exclamationmark.triangle.fill")
-                .foregroundColor(.amber)
-                .font(.title3)
+                .symbolRenderingMode(.hierarchical)
+                .foregroundStyle(.orange)
+                .font(.system(size: 15))
+                .frame(width: 24, height: 24)
             
-            VStack(alignment: .leading, spacing: 2) {
+            VStack(alignment: .leading, spacing: 1) {
                 Text(title)
-                    .font(.footnote)
-                    .fontWeight(.bold)
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(.primary)
+                
+                if let subtitle {
+                    Text(subtitle)
+                        .font(.system(size: 11))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(2)
+                }
+            }
+            
+            Spacer(minLength: 4)
+            
+            if let actionUrl, let actionText, let url = URL(string: actionUrl) {
                 Button(action: {
-                    if let url = URL(string: actionUrl) {
-                        NSWorkspace.shared.open(url)
-                    }
+                    NSWorkspace.shared.open(url)
                 }) {
-                    Text(actionText)
-                        .font(.caption)
-                        .foregroundColor(.blue)
-                        .underline()
+                    HStack(spacing: 2) {
+                        Text(actionText)
+                        Image(systemName: "arrow.up.right")
+                            .font(.system(size: 9, weight: .semibold))
+                    }
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(.secondary)
+                    .padding(.horizontal, 7)
+                    .padding(.vertical, 3)
+                    .background(
+                        Capsule()
+                            .fill(Color.primary.opacity(isHoveringLink ? 0.12 : 0.06))
+                    )
                 }
                 .buttonStyle(.plain)
+                .onHover { hovering in
+                    isHoveringLink = hovering
+                }
             }
-            Spacer()
         }
-        .padding(8)
-        .background(Color.yellow.opacity(0.1))
-        .cornerRadius(6)
+        .padding(.horizontal, 10)
+        .padding(.vertical, 8)
+        .background(
+            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                .fill(Color.orange.opacity(0.08))
+        )
         .overlay(
-            RoundedRectangle(cornerRadius: 6)
-                .stroke(Color.yellow.opacity(0.3), lineWidth: 1)
+            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                .strokeBorder(Color.orange.opacity(0.18), lineWidth: 0.5)
         )
     }
-}
-
-extension Color {
-    static let amber = Color(red: 217/255, green: 119/255, blue: 6/255)
 }

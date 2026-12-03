@@ -16,6 +16,35 @@ class DeviceOptions: ObservableObject {
     @Published var newDisplayCustomWidth: String = "1920"
     @Published var newDisplayCustomHeight: String = "1080"
     
+    var activeOptionsCount: Int {
+        [
+            alwaysOnTop,
+            fullscreen,
+            noControl,
+            stayAwake,
+            noAudio,
+            turnScreenOff,
+            newDisplay
+        ].filter { $0 }.count
+    }
+    
+    var hasCustomOptions: Bool {
+        activeOptionsCount > 0
+    }
+    
+    func resetToDefaults() {
+        alwaysOnTop = false
+        fullscreen = false
+        noControl = false
+        stayAwake = false
+        noAudio = false
+        turnScreenOff = false
+        newDisplay = false
+        newDisplayResolutionType = "default"
+        newDisplayCustomWidth = "1920"
+        newDisplayCustomHeight = "1080"
+    }
+    
     init(deviceId: String? = nil) {
         self.deviceId = deviceId
         if let deviceId = deviceId {
