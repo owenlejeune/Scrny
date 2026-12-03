@@ -77,7 +77,7 @@ class DeviceMonitor: ObservableObject {
         if let existing = deviceOptions[deviceID] {
             return existing
         }
-        let newOptions = DeviceOptions()
+        let newOptions = DeviceOptions(deviceId: deviceID)
         deviceOptions[deviceID] = newOptions
         return newOptions
     }
