@@ -10,6 +10,10 @@ struct MainPopoverView: View {
         return monitor.devices.first(where: { $0.id == inspectedDeviceID })
     }
     
+    private var totalContentRows: Int {
+        monitor.activeSessions.count + monitor.devices.count + monitor.profiles.count
+    }
+    
     var body: some View {
         Group {
             if let device = inspectedDevice {
@@ -46,7 +50,6 @@ struct MainPopoverView: View {
     
     private var rootMenuView: some View {
         VStack(spacing: 0) {
-            // Compact Control Center-style header
             HStack(spacing: 8) {
                 Text("app_title")
                     .font(.system(size: 13, weight: .semibold))
@@ -98,7 +101,6 @@ struct MainPopoverView: View {
             
             PopoverDivider()
             
-            // Dependency warnings & ADB errors
             if monitor.adbPath == nil || monitor.scrcpyPath == nil || monitor.errorMessage != nil {
                 VStack(spacing: 6) {
                     if monitor.adbPath == nil {
@@ -129,21 +131,17 @@ struct MainPopoverView: View {
                 PopoverDivider()
             }
             
-            // Device list or compact empty state
-            if monitor.devices.isEmpty {
-                emptyStateView
-            } else if monitor.devices.count > 6 {
+            if totalContentRows > 7 {
                 ScrollView(.vertical) {
-                    deviceSectionsView
+                    mainSectionsContent
                 }
-                .frame(height: 320)
+                .frame(height: 360)
             } else {
-                deviceSectionsView
+                mainSectionsContent
             }
             
             PopoverDivider()
             
-            // Native macOS menu bar footer rows
             VStack(spacing: 1) {
                 if monitor.activeSessions.count > 1 {
                     MenuActionRow(
@@ -175,6 +173,44 @@ struct MainPopoverView: View {
                 .keyboardShortcut("q", modifiers: .command)
             }
             .padding(.vertical, 6)
+        }
+    }
+    
+    private var mainSectionsContent: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            if !monitor.activeSessions.isEmpty {
+                VStack(alignment: .leading, spacing: 2) {
+                    SectionHeader(title: "section_active_sessions")
+                    
+                    ForEach(monitor.activeSessions) { session in
+                        ActiveSessionRow(session: session) {
+                            monitor.stopSession(session.id)
+                        }
+                    }
+                }
+                .padding(.bottom, 6)
+                
+                PopoverDivider()
+            }
+            
+            if monitor.devices.isEmpty {
+                emptyStateView
+            } else {
+                deviceSectionsView
+            }
+            
+            if !monitor.profiles.isEmpty {
+                PopoverDivider()
+                
+                VStack(alignment: .leading, spacing: 2) {
+                    SectionHeader(title: "section_profiles")
+                    
+                    ForEach(monitor.profiles) { profile in
+                        ProfileMenuRow(monitor: monitor, profile: profile)
+                    }
+                }
+                .padding(.bottom, 6)
+            }
         }
     }
     
@@ -240,5 +276,198 @@ struct MainPopoverView: View {
         .padding(.horizontal, 20)
         .padding(.vertical, 24)
         .frame(maxWidth: .infinity)
+    }
+}
+
+private struct ActiveSessionRow: View {
+    let session: ScrcpySession
+    let onStop: () -> Void
+    
+    @State private var isHoveringRow = false
+    @State private var isHoveringStop = false
+    
+    var body: some View {
+        HStack(spacing: 8) {
+            Circle()
+                .fill(Color.green)
+                .frame(width: 7, height: 7)
+                .padding(.leading, 4)
+            
+            VStack(alignment: .leading, spacing: 1) {
+                Text(session.deviceName)
+                    .font(.system(size: 12.5, weight: .medium))
+                    .foregroundStyle(.primary)
+                    .lineLimit(1)
+                
+                Text(session.label)
+                    .font(.system(size: 11))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+            }
+            
+            Spacer(minLength: 4)
+            
+            Button(action: onStop) {
+                Image(systemName: "stop.fill")
+                    .font(.system(size: 9.5, weight: .semibold))
+                    .foregroundStyle(isHoveringStop ? .white : .secondary)
+                    .frame(width: 22, height: 22)
+                    .background(
+                        Circle()
+                            .fill(isHoveringStop ? Color.red : Color.primary.opacity(isHoveringRow ? 0.1 : 0.06))
+                    )
+            }
+            .buttonStyle(.plain)
+            .onHover { hovering in
+                withAnimation(.easeInOut(duration: 0.12)) {
+                    isHoveringStop = hovering
+                }
+            }
+            .help(Text("help_stop_session"))
+        }
+        .padding(.horizontal, 8)
+        .padding(.vertical, 5)
+        .background(
+            RoundedRectangle(cornerRadius: 7, style: .continuous)
+                .fill(isHoveringRow ? Color.primary.opacity(0.06) : Color.clear)
+        )
+        .padding(.horizontal, 6)
+        .onHover { hovering in
+            isHoveringRow = hovering
+        }
+    }
+}
+
+private struct ProfileMenuRow: View {
+    @ObservedObject var monitor: DeviceMonitor
+    let profile: LaunchProfile
+    
+    @State private var isHovering = false
+    
+    private var availableDevices: [Device] {
+        monitor.availableDevices
+    }
+    
+    private var canLaunch: Bool {
+        !availableDevices.isEmpty && monitor.scrcpyPath != nil
+    }
+    
+    var body: some View {
+        Group {
+            if availableDevices.count > 1 && monitor.scrcpyPath != nil {
+                Menu {
+                    ForEach(availableDevices) { device in
+                        Button(action: {
+                            monitor.launchProfile(profile, for: device)
+                        }) {
+                            Label(device.shortName, systemImage: device.isEmulator ? "display" : "smartphone")
+                        }
+                    }
+                } label: {
+                    rowContent(trailingIcon: "chevron.up.chevron.down")
+                }
+                .menuStyle(.borderlessButton)
+                .menuIndicator(.hidden)
+            } else {
+                Button(action: {
+                    if let device = availableDevices.first {
+                        monitor.launchProfile(profile, for: device)
+                    }
+                }) {
+                    rowContent(trailingIcon: canLaunch && isHovering ? "play.fill" : nil)
+                }
+                .buttonStyle(.plain)
+                .disabled(!canLaunch)
+            }
+        }
+        .padding(.horizontal, 6)
+        .onHover { hovering in
+            withAnimation(.easeInOut(duration: 0.12)) {
+                isHovering = hovering
+            }
+        }
+        .help(profileHelpText)
+        .contextMenu {
+            if canLaunch {
+                if availableDevices.count == 1, let device = availableDevices.first {
+                    Button(action: {
+                        monitor.launchProfile(profile, for: device)
+                    }) {
+                        Label(
+                            String(format: NSLocalizedString("ctx_launch_on_device", comment: ""), device.shortName),
+                            systemImage: "play.fill"
+                        )
+                    }
+                } else {
+                    Menu("ctx_launch_on") {
+                        ForEach(availableDevices) { device in
+                            Button(device.shortName) {
+                                monitor.launchProfile(profile, for: device)
+                            }
+                        }
+                    }
+                }
+                Divider()
+            }
+            
+            Button(role: .destructive, action: {
+                monitor.deleteProfile(profile.id)
+            }) {
+                Label("ctx_delete_profile", systemImage: "trash")
+            }
+        }
+    }
+    
+    private func rowContent(trailingIcon: String?) -> some View {
+        HStack(spacing: 10) {
+            ZStack {
+                Circle()
+                    .fill(Color.primary.opacity(isHovering && canLaunch ? 0.14 : 0.08))
+                    .frame(width: 26, height: 26)
+                
+                Image(systemName: "bookmark.fill")
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(canLaunch ? .primary : .secondary)
+            }
+            
+            VStack(alignment: .leading, spacing: 1) {
+                Text(profile.name)
+                    .font(.system(size: 13, weight: .medium))
+                    .foregroundStyle(canLaunch ? .primary : .secondary)
+                    .lineLimit(1)
+                
+                Text(profile.configuration.summary)
+                    .font(.system(size: 11))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+            }
+            
+            Spacer(minLength: 4)
+            
+            if let trailingIcon {
+                Image(systemName: trailingIcon)
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundStyle(.secondary)
+                    .frame(width: 18, height: 18)
+            }
+        }
+        .padding(.horizontal, 8)
+        .padding(.vertical, 5)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(
+            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                .fill(isHovering && canLaunch ? Color.primary.opacity(0.08) : Color.clear)
+        )
+        .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+    }
+    
+    private var profileHelpText: Text {
+        if let device = availableDevices.first, availableDevices.count == 1, monitor.scrcpyPath != nil {
+            return Text(String(format: NSLocalizedString("help_launch_profile_on", comment: ""), profile.name, device.shortName))
+        }
+        if availableDevices.count > 1, monitor.scrcpyPath != nil {
+            return Text("help_choose_device_profile")
+        }
+        return Text("help_profile_no_device")
     }
 }

@@ -6,6 +6,9 @@ struct DeviceOptionsView: View {
     let onBack: () -> Void
     
     @ObservedObject var options: DeviceOptions
+    @State private var isSavingProfile = false
+    @State private var newProfileName = ""
+    @FocusState private var isProfileNameFocused: Bool
     
     init(monitor: DeviceMonitor, device: Device, onBack: @escaping () -> Void) {
         self.monitor = monitor
@@ -14,24 +17,33 @@ struct DeviceOptionsView: View {
         self.options = monitor.options(for: device.id)
     }
     
-    private var isSessionActive: Bool {
-        monitor.activeSessions.contains(device.id)
+    private var deviceSessions: [ScrcpySession] {
+        monitor.sessions(for: device.id)
     }
     
     private var canLaunch: Bool {
         device.isAvailable && monitor.scrcpyPath != nil
     }
     
+    private var shouldScrollBody: Bool {
+        deviceSessions.count + monitor.profiles.count > 2
+    }
+    
     var body: some View {
         VStack(spacing: 0) {
-            // Control Center-style navigation header
             HStack(spacing: 8) {
                 CircularIconButton(
                     systemImage: "chevron.left",
                     size: 24,
                     iconSize: 11,
                     tint: .primary,
-                    action: onBack
+                    action: {
+                        if isSavingProfile {
+                            cancelSavingProfile()
+                        } else {
+                            onBack()
+                        }
+                    }
                 )
                 .keyboardShortcut(.escape, modifiers: [])
                 .help(Text("help_back"))
@@ -52,7 +64,7 @@ struct DeviceOptionsView: View {
                 
                 Spacer(minLength: 4)
                 
-                if options.hasCustomOptions && !isSessionActive {
+                if options.hasCustomOptions {
                     CircularIconButton(
                         systemImage: "arrow.counterclockwise",
                         size: 24,
@@ -73,24 +85,117 @@ struct DeviceOptionsView: View {
             
             PopoverDivider()
             
-            if isSessionActive {
-                HStack(spacing: 6) {
-                    Circle()
-                        .fill(Color.green)
-                        .frame(width: 6, height: 6)
-                    Text("status_mirroring_locked")
-                        .font(.system(size: 11))
-                        .foregroundStyle(.secondary)
-                    Spacer()
+            if shouldScrollBody {
+                ScrollView(.vertical) {
+                    optionsBodyContent
                 }
-                .padding(.horizontal, 14)
-                .padding(.vertical, 7)
-                .background(Color.green.opacity(0.06))
+                .frame(height: 360)
+            } else {
+                optionsBodyContent
+            }
+            
+            PopoverDivider()
+            
+            if isSavingProfile {
+                HStack(spacing: 6) {
+                    TextField("profile_name_placeholder", text: $newProfileName)
+                        .textFieldStyle(.roundedBorder)
+                        .controlSize(.small)
+                        .focused($isProfileNameFocused)
+                        .onSubmit {
+                            commitProfile()
+                        }
+                    
+                    Button("btn_save") {
+                        commitProfile()
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.small)
+                    .disabled(newProfileName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    
+                    CircularIconButton(
+                        systemImage: "xmark",
+                        size: 22,
+                        iconSize: 10,
+                        tint: .secondary,
+                        action: cancelSavingProfile
+                    )
+                    .help(Text("btn_cancel"))
+                }
+                .padding(.horizontal, 12)
+                .padding(.top, 9)
+                .padding(.bottom, 4)
+                .transition(.opacity.combined(with: .move(edge: .bottom)))
+            }
+            
+            HStack(spacing: 8) {
+                Button(action: {
+                    withAnimation(.easeInOut(duration: 0.16)) {
+                        isSavingProfile.toggle()
+                        if isSavingProfile {
+                            isProfileNameFocused = true
+                        } else {
+                            newProfileName = ""
+                        }
+                    }
+                }) {
+                    Label("btn_save_profile", systemImage: "bookmark.badge.plus")
+                        .font(.system(size: 12, weight: .medium))
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.regular)
+                
+                Button(action: {
+                    monitor.launchScrcpy(for: device)
+                }) {
+                    Label(
+                        deviceSessions.isEmpty
+                            ? LocalizedStringKey("btn_launch_session")
+                            : LocalizedStringKey("btn_new_session"),
+                        systemImage: deviceSessions.isEmpty ? "play.fill" : "plus"
+                    )
+                    .font(.system(size: 12, weight: .medium))
+                    .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.borderedProminent)
+                .controlSize(.regular)
+                .disabled(!canLaunch)
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 10)
+        }
+    }
+    
+    private var optionsBodyContent: some View {
+        VStack(spacing: 0) {
+            if !deviceSessions.isEmpty {
+                VStack(spacing: 2) {
+                    HStack {
+                        SectionHeader(title: "section_active_sessions")
+                        
+                        if deviceSessions.count > 1 {
+                            Button("btn_stop_all") {
+                                monitor.stopAllSessions(for: device.id)
+                            }
+                            .buttonStyle(.plain)
+                            .font(.system(size: 11, weight: .medium))
+                            .foregroundStyle(.red)
+                            .padding(.trailing, 14)
+                            .padding(.top, 6)
+                        }
+                    }
+                    
+                    ForEach(deviceSessions) { session in
+                        DeviceSessionItemRow(session: session) {
+                            monitor.stopSession(session.id)
+                        }
+                    }
+                }
+                .padding(.bottom, 6)
                 
                 PopoverDivider()
             }
             
-            // Display & Window group
             VStack(spacing: 0) {
                 SectionHeader(title: "section_display_window")
                 
@@ -123,10 +228,10 @@ struct DeviceOptionsView: View {
                             
                             Picker("", selection: $options.newDisplayResolutionType.animation(.easeInOut(duration: 0.15))) {
                                 Text("res_default").tag("default")
-                                Text("1920 × 1080").tag("1920x1080")
-                                Text("1080 × 1920").tag("1080x1920")
-                                Text("1280 × 720").tag("1280x720")
-                                Text("720 × 1280").tag("720x1280")
+                                Text(verbatim: "1920 × 1080").tag("1920x1080")
+                                Text(verbatim: "1080 × 1920").tag("1080x1920")
+                                Text(verbatim: "1280 × 720").tag("1280x720")
+                                Text(verbatim: "720 × 1280").tag("720x1280")
                                 Text("res_custom").tag("custom")
                             }
                             .labelsHidden()
@@ -146,7 +251,7 @@ struct DeviceOptionsView: View {
                                     .multilineTextAlignment(.trailing)
                                     .frame(width: 68)
                                 
-                                Text("×")
+                                Text(verbatim: "×")
                                     .font(.system(size: 11, weight: .medium))
                                     .foregroundStyle(.secondary)
                                 
@@ -168,12 +273,9 @@ struct DeviceOptionsView: View {
                 }
             }
             .padding(.bottom, 4)
-            .disabled(isSessionActive)
-            .opacity(isSessionActive ? 0.55 : 1.0)
             
             PopoverDivider()
             
-            // Device & Audio group
             VStack(spacing: 0) {
                 SectionHeader(title: "section_device_audio")
                 
@@ -202,43 +304,196 @@ struct DeviceOptionsView: View {
                 )
             }
             .padding(.bottom, 6)
-            .disabled(isSessionActive)
-            .opacity(isSessionActive ? 0.55 : 1.0)
             
-            PopoverDivider()
-            
-            // Primary session action footer
-            VStack(spacing: 0) {
-                if isSessionActive {
-                    Button(action: {
-                        monitor.stopScrcpy(for: device)
-                    }) {
-                        Label("ctx_stop_mirroring", systemImage: "stop.fill")
-                            .font(.system(size: 12.5, weight: .medium))
-                            .frame(maxWidth: .infinity)
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .controlSize(.regular)
-                    .tint(.red)
-                } else {
-                    Button(action: {
-                        monitor.launchScrcpy(for: device)
-                    }) {
-                        Label(
-                            String(format: NSLocalizedString("btn_mirror_device", comment: ""), device.shortName),
-                            systemImage: "play.fill"
+            if !monitor.profiles.isEmpty {
+                PopoverDivider()
+                
+                VStack(spacing: 2) {
+                    SectionHeader(title: "section_profiles")
+                    
+                    ForEach(monitor.profiles) { profile in
+                        DeviceProfileRow(
+                            profile: profile,
+                            canLaunch: canLaunch,
+                            onLaunch: {
+                                monitor.launchProfile(profile, for: device)
+                            },
+                            onLoad: {
+                                withAnimation(.easeInOut(duration: 0.15)) {
+                                    options.apply(profile.configuration)
+                                }
+                            },
+                            onOverwrite: {
+                                monitor.updateProfile(profile.id, configuration: options.configuration)
+                            },
+                            onDelete: {
+                                withAnimation(.easeInOut(duration: 0.15)) {
+                                    monitor.deleteProfile(profile.id)
+                                }
+                            }
                         )
-                        .font(.system(size: 12.5, weight: .medium))
-                        .lineLimit(1)
-                        .frame(maxWidth: .infinity)
                     }
-                    .buttonStyle(.borderedProminent)
-                    .controlSize(.regular)
-                    .disabled(!canLaunch)
+                }
+                .padding(.bottom, 6)
+            }
+        }
+    }
+    
+    private func commitProfile() {
+        let trimmed = newProfileName.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        withAnimation(.easeInOut(duration: 0.16)) {
+            monitor.saveProfile(name: trimmed, configuration: options.configuration)
+            newProfileName = ""
+            isSavingProfile = false
+            isProfileNameFocused = false
+        }
+    }
+    
+    private func cancelSavingProfile() {
+        withAnimation(.easeInOut(duration: 0.15)) {
+            newProfileName = ""
+            isSavingProfile = false
+            isProfileNameFocused = false
+        }
+    }
+}
+
+private struct DeviceSessionItemRow: View {
+    let session: ScrcpySession
+    let onStop: () -> Void
+    
+    @State private var isHoveringStop = false
+    
+    var body: some View {
+        HStack(spacing: 8) {
+            Circle()
+                .fill(Color.green)
+                .frame(width: 6, height: 6)
+            
+            Text(session.label)
+                .font(.system(size: 12))
+                .foregroundStyle(.primary)
+                .lineLimit(1)
+            
+            Spacer(minLength: 4)
+            
+            Button(action: onStop) {
+                Image(systemName: "stop.fill")
+                    .font(.system(size: 9, weight: .semibold))
+                    .foregroundStyle(isHoveringStop ? .white : .secondary)
+                    .frame(width: 20, height: 20)
+                    .background(
+                        Circle()
+                            .fill(isHoveringStop ? Color.red : Color.primary.opacity(0.08))
+                    )
+            }
+            .buttonStyle(.plain)
+            .onHover { hovering in
+                withAnimation(.easeInOut(duration: 0.12)) {
+                    isHoveringStop = hovering
                 }
             }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 10)
+            .help(Text("help_stop_session"))
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 3)
+    }
+}
+
+private struct DeviceProfileRow: View {
+    let profile: LaunchProfile
+    let canLaunch: Bool
+    let onLaunch: () -> Void
+    let onLoad: () -> Void
+    let onOverwrite: () -> Void
+    let onDelete: () -> Void
+    
+    @State private var isHoveringRow = false
+    @State private var isHoveringMenu = false
+    
+    var body: some View {
+        HStack(spacing: 6) {
+            Button(action: onLaunch) {
+                HStack(spacing: 8) {
+                    Image(systemName: "bookmark.fill")
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundStyle(.secondary)
+                        .frame(width: 16, alignment: .center)
+                    
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(profile.name)
+                            .font(.system(size: 12.5, weight: .medium))
+                            .foregroundStyle(canLaunch ? .primary : .secondary)
+                            .lineLimit(1)
+                        
+                        Text(profile.configuration.summary)
+                            .font(.system(size: 10.5))
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                    }
+                    
+                    Spacer(minLength: 4)
+                    
+                    if canLaunch && isHoveringRow {
+                        Image(systemName: "play.fill")
+                            .font(.system(size: 9.5, weight: .semibold))
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .disabled(!canLaunch)
+            
+            Menu {
+                if canLaunch {
+                    Button(action: onLaunch) {
+                        Label("ctx_launch_profile_now", systemImage: "play.fill")
+                    }
+                }
+                
+                Button(action: onLoad) {
+                    Label("ctx_load_profile", systemImage: "square.and.arrow.down")
+                }
+                
+                Button(action: onOverwrite) {
+                    Label("ctx_overwrite_profile", systemImage: "arrow.triangle.2.circlepath")
+                }
+                
+                Divider()
+                
+                Button(role: .destructive, action: onDelete) {
+                    Label("ctx_delete_profile", systemImage: "trash")
+                }
+            } label: {
+                Image(systemName: "ellipsis")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(isHoveringMenu ? .primary : .secondary)
+                    .frame(width: 22, height: 22)
+                    .background(
+                        Circle()
+                            .fill(isHoveringMenu ? Color.primary.opacity(0.1) : Color.clear)
+                    )
+            }
+            .menuStyle(.borderlessButton)
+            .menuIndicator(.hidden)
+            .fixedSize()
+            .onHover { hovering in
+                isHoveringMenu = hovering
+            }
+        }
+        .padding(.horizontal, 8)
+        .padding(.vertical, 4)
+        .background(
+            RoundedRectangle(cornerRadius: 7, style: .continuous)
+                .fill(isHoveringRow ? Color.primary.opacity(0.08) : Color.clear)
+        )
+        .padding(.horizontal, 6)
+        .onHover { hovering in
+            withAnimation(.easeInOut(duration: 0.12)) {
+                isHoveringRow = hovering
+            }
         }
     }
 }

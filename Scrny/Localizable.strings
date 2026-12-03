@@ -1,48 +1,68 @@
 /* App General */
 "app_title" = "Scrny";
-"btn_refresh" = "Refresh";
 "btn_refresh_devices" = "Refresh Devices";
 "btn_refreshing" = "Refreshing…";
 "btn_quit" = "Quit Scrny";
+"btn_stop_all" = "Stop All";
 "btn_stop_all_sessions" = "Stop All Sessions";
+"btn_save" = "Save";
+"btn_cancel" = "Cancel";
+"btn_save_profile" = "Save Profile";
+"btn_launch_session" = "Launch";
+"btn_new_session" = "New Session";
 "help_refresh" = "Refresh Devices (⌘R)";
 "help_back" = "Back";
-"help_launch_options" = "Launch Options";
+"help_launch_options" = "Options & Profiles";
+"help_launch_profile" = "Launch Saved Profile";
 "help_mirror_device" = "Mirror %@";
-"help_stop_device" = "Stop mirroring %@";
+"help_launch_another" = "Launch another session for %@";
+"help_stop_session" = "Stop Session";
+"help_launch_profile_on" = "Launch \"%@\" on %@";
+"help_choose_device_profile" = "Choose a device to launch this profile";
+"help_profile_no_device" = "Connect an available device to launch this profile";
+"a11y_menubar_active_one" = "Scrny, 1 active mirroring session";
 "a11y_menubar_active" = "Scrny, %d active mirroring sessions";
+
+/* Window Titles */
+"window_title_labeled" = "%@ — %@";
+"window_title_labeled_numbered" = "%@ — %@ (%d)";
+"window_title_numbered" = "%@ #%d";
 
 /* Warnings & Setup */
 "err_adb_not_found" = "ADB Not Found";
 "err_adb_hint" = "Install Android Platform Tools to detect devices.";
-"err_adb_setup_guide" = "ADB Setup Guide";
 "err_scrcpy_not_found" = "scrcpy Not Found";
 "err_scrcpy_hint" = "Install scrcpy to mirror connected devices.";
-"err_scrcpy_install" = "scrcpy Installation";
 "btn_setup" = "Guide";
 "btn_install" = "Install";
 
 /* Status States */
 "status_no_devices" = "No Devices Connected";
 "status_no_devices_hint" = "Connect an Android device via USB or start an emulator.";
-"status_mirroring" = "Mirroring";
-"status_mirroring_locked" = "Mirroring active — stop session to edit options";
 "status_unauthorized" = "Unauthorized — allow USB debugging";
 "status_offline" = "Offline";
+"status_unknown" = "Unknown";
 "status_one_active" = "1 Active";
 "status_many_active" = "%d Active";
+"status_one_session" = "1 session";
+"status_many_sessions" = "%d sessions";
 "status_one_option" = "1 option";
 "status_many_options" = "%d options";
-"btn_scan_again" = "Scan again";
+"session_label_mirror" = "Mirror";
+"session_label_new_display_res" = "New Display (%@)";
+"profile_default_summary" = "Default settings";
+"profile_summary_more" = "+%d";
+"profile_name_placeholder" = "Profile name";
 
 /* Sections */
+"section_active_sessions" = "Active Sessions";
 "section_physical" = "Devices";
 "section_emulators" = "Emulators";
+"section_profiles" = "Profiles";
 "section_display_window" = "Display & Window";
 "section_device_audio" = "Device & Audio";
 
 /* Options */
-"header_launch_options" = "LAUNCH OPTIONS";
 "opt_always_on_top" = "Always on Top";
 "opt_fullscreen" = "Fullscreen";
 "opt_read_only" = "Read-Only";
@@ -58,17 +78,19 @@
 
 /* Context Menu & Actions */
 "ctx_mirror_device" = "Mirror Device";
+"ctx_launch_another" = "Launch New Session";
+"ctx_launch_profile" = "Launch Profile";
+"ctx_launch_profile_now" = "Launch Profile";
+"ctx_launch_on" = "Launch On";
+"ctx_launch_on_device" = "Launch on %@";
+"ctx_load_profile" = "Load into Options";
+"ctx_overwrite_profile" = "Update with Current Options";
+"ctx_delete_profile" = "Delete Profile";
 "ctx_stop_mirroring" = "Stop Mirroring";
-"ctx_launch_options" = "Launch Options…";
+"ctx_stop_device_sessions" = "Stop Device Sessions";
+"ctx_launch_options" = "Options & Profiles…";
 "ctx_copy_serial" = "Copy Serial Number";
 "ctx_reset_options" = "Reset to Defaults";
-"btn_mirror_device" = "Mirror %@";
-"btn_launch_device" = "Launch %@";
-"btn_launch_scrcpy" = "Launch scrcpy";
-"btn_launch_device_now" = "Launch %@ now";
-"btn_stop_device" = "Stop %@";
-"btn_stop_scrcpy" = "Stop scrcpy";
-"btn_stop_device_now" = "Stop %@ now";
 
 /* Errors */
 "err_failed_to_run_adb" = "Failed to run adb devices";

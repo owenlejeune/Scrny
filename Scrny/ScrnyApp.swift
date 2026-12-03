@@ -19,7 +19,11 @@ struct ScrnyApp: App {
                         .monospacedDigit()
                 }
                 .accessibilityLabel(
-                    Text(String(format: NSLocalizedString("a11y_menubar_active", comment: ""), monitor.activeSessions.count))
+                    Text(
+                        monitor.activeSessions.count == 1
+                            ? NSLocalizedString("a11y_menubar_active_one", comment: "")
+                            : String(format: NSLocalizedString("a11y_menubar_active", comment: ""), monitor.activeSessions.count)
+                    )
                 )
             }
         }

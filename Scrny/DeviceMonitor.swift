@@ -9,9 +9,12 @@ class DeviceMonitor: ObservableObject {
     @Published var errorMessage: String? = nil
     
     @Published var selectedDeviceID: String? = nil
-    @Published var activeSessions: Set<String> = []
+    @Published var activeSessions: [ScrcpySession] = []
+    @Published var profiles: [LaunchProfile] = []
     var deviceOptions: [String: DeviceOptions] = [:]
-    private var runningProcesses: [String: Process] = [:]
+    private var runningProcesses: [UUID: Process] = [:]
+    
+    private static let profilesDefaultsKey = "scrny_launch_profiles"
     
     var emulators: [Device] {
         devices.filter { $0.isEmulator }
@@ -21,12 +24,21 @@ class DeviceMonitor: ObservableObject {
         devices.filter { !$0.isEmulator }
     }
     
+    var availableDevices: [Device] {
+        devices.filter { $0.isAvailable }
+    }
+    
     private var timer: AnyCancellable?
     private var isCurrentlyFetching = false
     
     init() {
+        loadProfiles()
         refresh()
         setupTimer()
+    }
+    
+    func sessions(for deviceID: String) -> [ScrcpySession] {
+        activeSessions.filter { $0.deviceID == deviceID }
     }
     
     private func setupTimer() {
@@ -45,7 +57,6 @@ class DeviceMonitor: ObservableObject {
             isChecking = true
         }
         
-        // Run check on background thread to prevent UI freezing
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             guard let self = self else { return }
             
@@ -82,43 +93,42 @@ class DeviceMonitor: ObservableObject {
         return newOptions
     }
     
-    func launchScrcpy(for device: Device) {
+    func launchScrcpy(
+        for device: Device,
+        configuration: LaunchConfiguration? = nil,
+        label: String? = nil
+    ) {
         guard let scrcpyPath = scrcpyPath else { return }
         guard device.isAvailable else { return }
-        guard runningProcesses[device.id] == nil else { return }
+        
+        let config = configuration ?? options(for: device.id).configuration
+        let sessionLabel = label ?? config.defaultSessionLabel
+        let existingCount = sessions(for: device.id).count
         
         let process = Process()
         process.executableURL = URL(fileURLWithPath: scrcpyPath)
         
         var args = ["-s", device.serial]
-        let opts = options(for: device.id)
+        args.append(contentsOf: config.scrcpyArguments())
         
-        if opts.alwaysOnTop { args.append("--always-on-top") }
-        if opts.fullscreen { args.append("--fullscreen") }
-        if opts.noControl { args.append("--no-control") }
-        if opts.stayAwake { args.append("--stay-awake") }
-        if opts.noAudio { args.append("--no-audio") }
-        if opts.turnScreenOff { args.append("--turn-screen-off") }
-        if opts.newDisplay {
-            switch opts.newDisplayResolutionType {
-            case "default":
-                args.append("--new-display")
-            case "custom":
-                let w = opts.newDisplayCustomWidth.trimmingCharacters(in: .whitespacesAndNewlines)
-                let h = opts.newDisplayCustomHeight.trimmingCharacters(in: .whitespacesAndNewlines)
-                if !w.isEmpty && !h.isEmpty {
-                    args.append("--new-display=\(w)x\(h)")
-                } else {
-                    args.append("--new-display")
-                }
-            default:
-                args.append("--new-display=\(opts.newDisplayResolutionType)")
-            }
+        let windowTitle: String
+        if let label {
+            windowTitle = existingCount > 0
+                ? String(format: NSLocalizedString("window_title_labeled_numbered", comment: ""), device.shortName, label, existingCount + 1)
+                : String(format: NSLocalizedString("window_title_labeled", comment: ""), device.shortName, label)
+        } else if config.newDisplay {
+            windowTitle = existingCount > 0
+                ? String(format: NSLocalizedString("window_title_labeled_numbered", comment: ""), device.shortName, sessionLabel, existingCount + 1)
+                : String(format: NSLocalizedString("window_title_labeled", comment: ""), device.shortName, sessionLabel)
+        } else if existingCount > 0 {
+            windowTitle = String(format: NSLocalizedString("window_title_numbered", comment: ""), device.shortName, existingCount + 1)
+        } else {
+            windowTitle = device.shortName
         }
+        args.append(contentsOf: ["--window-title", windowTitle])
         
         process.arguments = args
         
-        // Configure environment variables so scrcpy can locate the adb executable
         var env = ProcessInfo.processInfo.environment
         var pathEnv = env["PATH"] ?? ""
         let additionalPaths = ["/opt/homebrew/bin", "/usr/local/bin", "/usr/bin", "/bin"]
@@ -135,26 +145,47 @@ class DeviceMonitor: ObservableObject {
         env["PATH"] = pathEnv
         process.environment = env
         
-        // Update activeSessions and runningProcesses when termination completes
+        let session = ScrcpySession(
+            deviceID: device.id,
+            deviceName: device.shortName,
+            label: sessionLabel
+        )
+        let sessionID = session.id
+        
         process.terminationHandler = { [weak self] _ in
             DispatchQueue.main.async {
-                self?.runningProcesses.removeValue(forKey: device.id)
-                self?.activeSessions.remove(device.id)
+                self?.runningProcesses.removeValue(forKey: sessionID)
+                self?.activeSessions.removeAll { $0.id == sessionID }
             }
         }
         
         do {
             try process.run()
-            runningProcesses[device.id] = process
-            activeSessions.insert(device.id)
+            runningProcesses[sessionID] = process
+            activeSessions.append(session)
         } catch {
             print("Failed to launch scrcpy: \(error)")
         }
     }
     
-    func stopScrcpy(for device: Device) {
-        if let process = runningProcesses[device.id] {
+    func launchProfile(_ profile: LaunchProfile, for device: Device) {
+        launchScrcpy(for: device, configuration: profile.configuration, label: profile.name)
+    }
+    
+    func stopSession(_ sessionID: UUID) {
+        if let process = runningProcesses[sessionID] {
             process.terminate()
+        }
+    }
+    
+    func stopScrcpy(for device: Device) {
+        stopAllSessions(for: device.id)
+    }
+    
+    func stopAllSessions(for deviceID: String) {
+        let matchingIDs = activeSessions.filter { $0.deviceID == deviceID }.map(\.id)
+        for id in matchingIDs {
+            runningProcesses[id]?.terminate()
         }
     }
     
@@ -164,18 +195,46 @@ class DeviceMonitor: ObservableObject {
         }
     }
     
-    func toggleSession(for device: Device) {
-        if activeSessions.contains(device.id) {
-            stopScrcpy(for: device)
+    func saveProfile(name: String, configuration: LaunchConfiguration) {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        
+        if let existingIndex = profiles.firstIndex(where: { $0.name.caseInsensitiveCompare(trimmed) == .orderedSame }) {
+            profiles[existingIndex].name = trimmed
+            profiles[existingIndex].configuration = configuration
         } else {
-            launchScrcpy(for: device)
+            profiles.append(LaunchProfile(name: trimmed, configuration: configuration))
         }
+        persistProfiles()
+    }
+    
+    func updateProfile(_ profileID: UUID, configuration: LaunchConfiguration) {
+        guard let index = profiles.firstIndex(where: { $0.id == profileID }) else { return }
+        profiles[index].configuration = configuration
+        persistProfiles()
+    }
+    
+    func deleteProfile(_ profileID: UUID) {
+        profiles.removeAll { $0.id == profileID }
+        persistProfiles()
+    }
+    
+    private func persistProfiles() {
+        guard let data = try? JSONEncoder().encode(profiles) else { return }
+        UserDefaults.standard.set(data, forKey: Self.profilesDefaultsKey)
+    }
+    
+    private func loadProfiles() {
+        guard let data = UserDefaults.standard.data(forKey: Self.profilesDefaultsKey),
+              let decoded = try? JSONDecoder().decode([LaunchProfile].self, from: data) else {
+            return
+        }
+        profiles = decoded
     }
     
     func launchSelectedDevice() {
         guard let selectedID = selectedDeviceID,
               let device = devices.first(where: { $0.id == selectedID }) else {
-            // Fallback to first connected device if no active selection yet
             if let firstDevice = devices.first {
                 launchScrcpy(for: firstDevice)
             }
@@ -205,7 +264,6 @@ class DeviceMonitor: ObservableObject {
             }
         }
         
-        // Check using shell command `which adb`
         if let pathFromWhich = self.runShellCommand("which adb")?.trimmingCharacters(in: .whitespacesAndNewlines),
            !pathFromWhich.isEmpty,
            pathFromWhich.starts(with: "/") {
@@ -227,7 +285,6 @@ class DeviceMonitor: ObservableObject {
             }
         }
         
-        // Check using shell command `which scrcpy`
         if let pathFromWhich = self.runShellCommand("which scrcpy")?.trimmingCharacters(in: .whitespacesAndNewlines),
            !pathFromWhich.isEmpty,
            pathFromWhich.starts(with: "/") {
@@ -254,7 +311,6 @@ class DeviceMonitor: ObservableObject {
                     if self.devices != parsed {
                         self.devices = parsed
                         
-                        // Auto-select selection management
                         if let selected = self.selectedDeviceID, !parsed.contains(where: { $0.id == selected }) {
                             self.selectedDeviceID = nil
                         }
@@ -321,7 +377,6 @@ class DeviceMonitor: ObservableObject {
         var newDevices: [Device] = []
         let lines = output.components(separatedBy: .newlines)
         
-        // Skip the first line ("List of devices attached")
         for line in lines.dropFirst() {
             let trimmed = line.trimmingCharacters(in: .whitespacesAndNewlines)
             if trimmed.isEmpty { continue }
@@ -331,7 +386,6 @@ class DeviceMonitor: ObservableObject {
                 let serial = parts[0]
                 let status = parts.count > 1 ? parts[1] : "unknown"
                 
-                // Extract model if present
                 var model: String? = nil
                 for part in parts {
                     if part.hasPrefix("model:") {

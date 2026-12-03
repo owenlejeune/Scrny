@@ -9,6 +9,7 @@ struct DeviceRowView: View {
     
     @ObservedObject var options: DeviceOptions
     @State private var isHoveringRow = false
+    @State private var isHoveringProfilesMenu = false
     
     init(
         monitor: DeviceMonitor,
@@ -23,8 +24,12 @@ struct DeviceRowView: View {
         self.options = monitor.options(for: device.id)
     }
     
-    private var isSessionActive: Bool {
-        monitor.activeSessions.contains(device.id)
+    private var deviceSessions: [ScrcpySession] {
+        monitor.sessions(for: device.id)
+    }
+    
+    private var activeCount: Int {
+        deviceSessions.count
     }
     
     private var canInteract: Bool {
@@ -32,14 +37,12 @@ struct DeviceRowView: View {
     }
     
     var body: some View {
-        HStack(spacing: 8) {
-            // Primary click target: launches or stops scrcpy directly (Control Center Bluetooth/Display pattern)
+        HStack(spacing: 6) {
             Button(action: {
                 monitor.selectedDeviceID = device.id
-                monitor.toggleSession(for: device)
+                monitor.launchScrcpy(for: device)
             }) {
                 HStack(spacing: 10) {
-                    // 28x28 circular Control Center status badge
                     ZStack {
                         Circle()
                             .fill(badgeBackground)
@@ -50,7 +53,6 @@ struct DeviceRowView: View {
                             .foregroundStyle(badgeForeground)
                     }
                     
-                    // Device title & compact status subtitle
                     VStack(alignment: .leading, spacing: 1) {
                         Text(device.shortName)
                             .font(.system(size: 13, weight: .medium))
@@ -63,9 +65,12 @@ struct DeviceRowView: View {
                     
                     Spacer(minLength: 4)
                     
-                    // Subtle action state cue on hover or when active
-                    if canInteract {
-                        actionStateIndicator
+                    if canInteract && isHoveringRow {
+                        Image(systemName: activeCount > 0 ? "plus" : "play.fill")
+                            .font(.system(size: 10.5, weight: .semibold))
+                            .foregroundStyle(.secondary)
+                            .frame(width: 18, height: 18)
+                            .transition(.opacity)
                     }
                 }
                 .contentShape(Rectangle())
@@ -74,7 +79,35 @@ struct DeviceRowView: View {
             .disabled(!canInteract)
             .help(rowHelpText)
             
-            // Trailing options button
+            if !monitor.profiles.isEmpty && canInteract {
+                Menu {
+                    ForEach(monitor.profiles) { profile in
+                        Button(action: {
+                            monitor.selectedDeviceID = device.id
+                            monitor.launchProfile(profile, for: device)
+                        }) {
+                            Text(profile.name)
+                        }
+                    }
+                } label: {
+                    Image(systemName: "bookmark")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(isHoveringProfilesMenu ? .primary : .secondary)
+                        .frame(width: 24, height: 24)
+                        .background(
+                            Circle()
+                                .fill(isHoveringProfilesMenu ? Color.primary.opacity(0.1) : Color.clear)
+                        )
+                }
+                .menuStyle(.borderlessButton)
+                .menuIndicator(.hidden)
+                .fixedSize()
+                .onHover { hovering in
+                    isHoveringProfilesMenu = hovering
+                }
+                .help(Text("help_launch_profile"))
+            }
+            
             CircularIconButton(
                 systemImage: "slider.horizontal.3",
                 size: 26,
@@ -92,7 +125,7 @@ struct DeviceRowView: View {
         .padding(.vertical, 6)
         .background(
             RoundedRectangle(cornerRadius: 8, style: .continuous)
-                .fill(rowBackground)
+                .fill(isHoveringRow ? Color.primary.opacity(0.08) : Color.clear)
         )
         .padding(.horizontal, 6)
         .onHover { hovering in
@@ -103,12 +136,22 @@ struct DeviceRowView: View {
         .contextMenu {
             if canInteract {
                 Button(action: {
-                    monitor.toggleSession(for: device)
+                    monitor.launchScrcpy(for: device)
                 }) {
                     Label(
-                        isSessionActive ? LocalizedStringKey("ctx_stop_mirroring") : LocalizedStringKey("ctx_mirror_device"),
-                        systemImage: isSessionActive ? "stop.fill" : "play.fill"
+                        activeCount > 0 ? LocalizedStringKey("ctx_launch_another") : LocalizedStringKey("ctx_mirror_device"),
+                        systemImage: activeCount > 0 ? "plus" : "play.fill"
                     )
+                }
+                
+                if !monitor.profiles.isEmpty {
+                    Menu("ctx_launch_profile") {
+                        ForEach(monitor.profiles) { profile in
+                            Button(profile.name) {
+                                monitor.launchProfile(profile, for: device)
+                            }
+                        }
+                    }
                 }
             }
             
@@ -117,6 +160,19 @@ struct DeviceRowView: View {
                 onInspectOptions()
             }) {
                 Label("ctx_launch_options", systemImage: "slider.horizontal.3")
+            }
+            
+            if activeCount > 0 {
+                Divider()
+                
+                Button(role: .destructive, action: {
+                    monitor.stopAllSessions(for: device.id)
+                }) {
+                    Label(
+                        activeCount == 1 ? LocalizedStringKey("ctx_stop_mirroring") : LocalizedStringKey("ctx_stop_device_sessions"),
+                        systemImage: "stop.fill"
+                    )
+                }
             }
             
             Divider()
@@ -128,7 +184,7 @@ struct DeviceRowView: View {
                 Label("ctx_copy_serial", systemImage: "doc.on.doc")
             }
             
-            if options.hasCustomOptions && !isSessionActive {
+            if options.hasCustomOptions {
                 Button(action: {
                     options.resetToDefaults()
                 }) {
@@ -140,14 +196,18 @@ struct DeviceRowView: View {
     
     @ViewBuilder
     private var subtitleView: some View {
-        if isSessionActive {
+        if activeCount > 0 {
             HStack(spacing: 4) {
                 Circle()
                     .fill(Color.green)
                     .frame(width: 6, height: 6)
-                Text("status_mirroring")
-                    .font(.system(size: 11, weight: .medium))
-                    .foregroundStyle(.secondary)
+                Text(
+                    activeCount == 1
+                        ? NSLocalizedString("status_one_session", comment: "")
+                        : String(format: NSLocalizedString("status_many_sessions", comment: ""), activeCount)
+                )
+                .font(.system(size: 11, weight: .medium))
+                .foregroundStyle(.secondary)
             }
         } else if let statusLabel = device.statusLabel {
             Text(statusLabel)
@@ -161,7 +221,7 @@ struct DeviceRowView: View {
                     .truncationMode(.middle)
                 
                 if options.hasCustomOptions {
-                    Text("·")
+                    Text(verbatim: "·")
                     Text(
                         options.activeOptionsCount == 1
                             ? NSLocalizedString("status_one_option", comment: "")
@@ -174,25 +234,8 @@ struct DeviceRowView: View {
         }
     }
     
-    @ViewBuilder
-    private var actionStateIndicator: some View {
-        if isSessionActive {
-            Image(systemName: isHoveringRow ? "stop.fill" : "waveform")
-                .font(.system(size: 10.5, weight: .semibold))
-                .foregroundStyle(isHoveringRow ? Color.red : Color.accentColor)
-                .frame(width: 20, height: 20)
-                .transition(.opacity)
-        } else if isHoveringRow {
-            Image(systemName: "play.fill")
-                .font(.system(size: 10, weight: .semibold))
-                .foregroundStyle(.secondary)
-                .frame(width: 20, height: 20)
-                .transition(.opacity)
-        }
-    }
-    
     private var badgeBackground: Color {
-        if isSessionActive {
+        if activeCount > 0 {
             return .accentColor
         }
         if !device.isAvailable {
@@ -202,17 +245,10 @@ struct DeviceRowView: View {
     }
     
     private var badgeForeground: Color {
-        if isSessionActive {
+        if activeCount > 0 {
             return .white
         }
         return device.isAvailable ? .primary : .secondary
-    }
-    
-    private var rowBackground: Color {
-        if isHoveringRow {
-            return Color.primary.opacity(0.08)
-        }
-        return Color.clear
     }
     
     private var rowHelpText: Text {
@@ -222,8 +258,8 @@ struct DeviceRowView: View {
         if monitor.scrcpyPath == nil {
             return Text("err_scrcpy_not_found")
         }
-        if isSessionActive {
-            return Text(String(format: NSLocalizedString("help_stop_device", comment: ""), device.shortName))
+        if activeCount > 0 {
+            return Text(String(format: NSLocalizedString("help_launch_another", comment: ""), device.shortName))
         }
         return Text(String(format: NSLocalizedString("help_mirror_device", comment: ""), device.shortName))
     }

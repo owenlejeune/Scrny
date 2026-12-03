@@ -1,6 +1,5 @@
 import SwiftUI
 
-/// Hairline inset divider matching macOS Control Center and Menu Bar popovers.
 struct PopoverDivider: View {
     var body: some View {
         Divider()
@@ -8,7 +7,6 @@ struct PopoverDivider: View {
     }
 }
 
-/// Native macOS menu-item-style row with rounded hover pill and optional right-aligned shortcut hint.
 struct MenuActionRow: View {
     let title: LocalizedStringKey
     var systemImage: String? = nil
@@ -37,7 +35,7 @@ struct MenuActionRow: View {
                 Spacer(minLength: 8)
                 
                 if let shortcutHint {
-                    Text(shortcutHint)
+                    Text(verbatim: shortcutHint)
                         .font(.system(size: 12))
                         .foregroundStyle(.tertiary)
                 }
@@ -70,7 +68,6 @@ struct MenuActionRow: View {
     }
 }
 
-/// Compact circular borderless icon button for popover headers and row trailing controls.
 struct CircularIconButton: View {
     let systemImage: String
     var size: CGFloat = 24

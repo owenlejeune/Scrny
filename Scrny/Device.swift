@@ -18,6 +18,8 @@ struct Device: Identifiable, Equatable {
             return NSLocalizedString("status_unauthorized", comment: "")
         case "offline":
             return NSLocalizedString("status_offline", comment: "")
+        case "unknown":
+            return NSLocalizedString("status_unknown", comment: "")
         default:
             return status.capitalized
         }

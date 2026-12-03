@@ -17,32 +17,43 @@ class DeviceOptions: ObservableObject {
     @Published var newDisplayCustomHeight: String = "1080"
     
     var activeOptionsCount: Int {
-        [
-            alwaysOnTop,
-            fullscreen,
-            noControl,
-            stayAwake,
-            noAudio,
-            turnScreenOff,
-            newDisplay
-        ].filter { $0 }.count
+        configuration.activeOptionsCount
     }
     
     var hasCustomOptions: Bool {
-        activeOptionsCount > 0
+        configuration.hasCustomOptions
+    }
+    
+    var configuration: LaunchConfiguration {
+        LaunchConfiguration(
+            alwaysOnTop: alwaysOnTop,
+            fullscreen: fullscreen,
+            noControl: noControl,
+            stayAwake: stayAwake,
+            noAudio: noAudio,
+            turnScreenOff: turnScreenOff,
+            newDisplay: newDisplay,
+            newDisplayResolutionType: newDisplayResolutionType,
+            newDisplayCustomWidth: newDisplayCustomWidth,
+            newDisplayCustomHeight: newDisplayCustomHeight
+        )
+    }
+    
+    func apply(_ config: LaunchConfiguration) {
+        alwaysOnTop = config.alwaysOnTop
+        fullscreen = config.fullscreen
+        noControl = config.noControl
+        stayAwake = config.stayAwake
+        noAudio = config.noAudio
+        turnScreenOff = config.turnScreenOff
+        newDisplay = config.newDisplay
+        newDisplayResolutionType = config.newDisplayResolutionType
+        newDisplayCustomWidth = config.newDisplayCustomWidth
+        newDisplayCustomHeight = config.newDisplayCustomHeight
     }
     
     func resetToDefaults() {
-        alwaysOnTop = false
-        fullscreen = false
-        noControl = false
-        stayAwake = false
-        noAudio = false
-        turnScreenOff = false
-        newDisplay = false
-        newDisplayResolutionType = "default"
-        newDisplayCustomWidth = "1920"
-        newDisplayCustomHeight = "1080"
+        apply(LaunchConfiguration())
     }
     
     init(deviceId: String? = nil) {
@@ -54,7 +65,7 @@ class DeviceOptions: ObservableObject {
     }
     
     private func setupPersistence() {
-        guard let deviceId = deviceId else { return }
+        guard deviceId != nil else { return }
         
         objectWillChange
             .sink { [weak self] _ in
