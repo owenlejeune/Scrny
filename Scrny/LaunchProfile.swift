@@ -675,12 +675,14 @@ struct LaunchProfile: Identifiable, Codable, Equatable {
     let id: UUID
     var name: String
     var iconName: String
+    var hotkey: ProfileHotkey?
     var configuration: LaunchConfiguration
     
     private enum CodingKeys: String, CodingKey {
         case id
         case name
         case iconName
+        case hotkey
         case configuration
     }
     
@@ -688,11 +690,13 @@ struct LaunchProfile: Identifiable, Codable, Equatable {
         id: UUID = UUID(),
         name: String,
         iconName: String = "bookmark.fill",
+        hotkey: ProfileHotkey? = nil,
         configuration: LaunchConfiguration
     ) {
         self.id = id
         self.name = name
         self.iconName = iconName
+        self.hotkey = hotkey
         self.configuration = configuration
     }
     
@@ -701,6 +705,7 @@ struct LaunchProfile: Identifiable, Codable, Equatable {
         id = try container.decode(UUID.self, forKey: .id)
         name = try container.decode(String.self, forKey: .name)
         iconName = try container.decodeIfPresent(String.self, forKey: .iconName) ?? "bookmark.fill"
+        hotkey = try container.decodeIfPresent(ProfileHotkey.self, forKey: .hotkey)
         configuration = try container.decode(LaunchConfiguration.self, forKey: .configuration)
     }
 }

@@ -1,5 +1,6 @@
 import SwiftUI
 import AppKit
+import Carbon.HIToolbox
 
 struct SettingsView: View {
     @ObservedObject var settings: AppSettings
@@ -153,6 +154,22 @@ private struct GeneralSettingsTab: View {
                 .font(.caption)
                 .foregroundStyle(.secondary)
             }
+            Section {
+                LabeledContent("settings_shortcuts_app_label") {
+                    Button("btn_open_shortcuts") {
+                        if let url = URL(string: "shortcuts://") {
+                            NSWorkspace.shared.open(url)
+                        }
+                    }
+                    .controlSize(.small)
+                }
+            } header: {
+                Text("settings_section_shortcuts")
+            } footer: {
+                Text("settings_shortcuts_footer")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
         }
         .formStyle(.grouped)
         .onAppear {
@@ -205,9 +222,19 @@ private struct ProfilesSettingsTab: View {
                                     .frame(width: 18)
                                 
                                 VStack(alignment: .leading, spacing: 1) {
-                                    Text(profile.name)
-                                        .font(.system(size: 12.5, weight: .medium))
-                                        .lineLimit(1)
+                                    HStack(spacing: 4) {
+                                        Text(profile.name)
+                                            .font(.system(size: 12.5, weight: .medium))
+                                            .lineLimit(1)
+                                        
+                                        Spacer(minLength: 2)
+                                        
+                                        if let hotkey = profile.hotkey {
+                                            Text(verbatim: hotkey.displayString)
+                                                .font(.system(size: 10.5))
+                                                .foregroundStyle(.tertiary)
+                                        }
+                                    }
                                     Text(profile.configuration.summary)
                                         .font(.system(size: 10.5))
                                         .foregroundStyle(.secondary)
@@ -370,6 +397,10 @@ private struct ProfileDetailEditor: View {
                             .buttonStyle(.plain)
                         }
                     }
+                }
+                
+                LabeledContent("settings_profile_hotkey") {
+                    HotkeyRecorderControl(hotkey: $profile.hotkey)
                 }
             }
             
@@ -556,6 +587,97 @@ private struct ProfileDetailEditor: View {
             }
         }
         .formStyle(.grouped)
+    }
+}
+
+private struct HotkeyRecorderControl: View {
+    @Binding var hotkey: ProfileHotkey?
+    @State private var isRecording = false
+    @State private var monitorToken: Any? = nil
+    
+    var body: some View {
+        HStack(spacing: 6) {
+            Button(action: {
+                if isRecording {
+                    stopRecording()
+                } else {
+                    startRecording()
+                }
+            }) {
+                Group {
+                    if isRecording {
+                        Text("settings_hotkey_recording")
+                            .foregroundStyle(Color.accentColor)
+                    } else if let hotkey {
+                        Text(verbatim: hotkey.displayString)
+                            .foregroundStyle(.primary)
+                    } else {
+                        Text("settings_hotkey_record")
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                .font(.system(size: 12, weight: .medium))
+                .padding(.horizontal, 10)
+                .padding(.vertical, 4)
+                .background(
+                    RoundedRectangle(cornerRadius: 6, style: .continuous)
+                        .fill(isRecording ? Color.accentColor.opacity(0.12) : Color.primary.opacity(0.06))
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: 6, style: .continuous)
+                        .strokeBorder(isRecording ? Color.accentColor : Color.primary.opacity(0.12), lineWidth: 1)
+                )
+            }
+            .buttonStyle(.plain)
+            .help(Text("help_profile_hotkey"))
+            
+            if hotkey != nil && !isRecording {
+                Button(action: {
+                    hotkey = nil
+                }) {
+                    Image(systemName: "xmark.circle.fill")
+                        .font(.system(size: 13))
+                        .foregroundStyle(.secondary)
+                }
+                .buttonStyle(.plain)
+                .help(Text("help_clear_hotkey"))
+            }
+        }
+        .onDisappear {
+            stopRecording()
+        }
+    }
+    
+    private func startRecording() {
+        stopRecording()
+        isRecording = true
+        monitorToken = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
+            if Int(event.keyCode) == kVK_Escape {
+                stopRecording()
+                return nil
+            }
+            if (Int(event.keyCode) == kVK_Delete || Int(event.keyCode) == kVK_ForwardDelete),
+               event.modifierFlags.intersection([.command, .option, .control]).isEmpty {
+                hotkey = nil
+                stopRecording()
+                return nil
+            }
+            if let captured = ProfileHotkey.from(event: event) {
+                hotkey = captured
+                stopRecording()
+                return nil
+            }
+            NSSound.beep()
+            return nil
+        }
+    }
+    
+    private func stopRecording() {
+        if let token = monitorToken {
+            NSEvent.removeMonitor(token)
+            monitorToken = nil
+        }
+        isRecording = false
     }
 }
 

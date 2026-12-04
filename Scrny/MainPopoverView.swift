@@ -568,7 +568,18 @@ private struct ProfileMenuRow: View {
             
             Spacer(minLength: 4)
             
+            if let hotkey = profile.hotkey, trailingIcon == nil {
+                Text(verbatim: hotkey.displayString)
+                    .font(.system(size: 11))
+                    .foregroundStyle(.tertiary)
+            }
+            
             if let trailingIcon {
+                if let hotkey = profile.hotkey {
+                    Text(verbatim: hotkey.displayString)
+                        .font(.system(size: 11))
+                        .foregroundStyle(.tertiary)
+                }
                 Image(systemName: trailingIcon)
                     .font(.system(size: 10, weight: .semibold))
                     .foregroundStyle(.secondary)

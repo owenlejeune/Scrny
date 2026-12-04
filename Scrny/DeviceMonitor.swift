@@ -51,6 +51,8 @@ private final class SessionLogBuffer: @unchecked Sendable {
 }
 
 class DeviceMonitor: ObservableObject {
+    static weak var shared: DeviceMonitor?
+    
     let settings: AppSettings
     
     @Published var adbPath: String? = nil
@@ -94,14 +96,17 @@ class DeviceMonitor: ObservableObject {
     
     private var timer: AnyCancellable?
     private var settingsCancellables = Set<AnyCancellable>()
+    private let hotkeyManager = GlobalHotkeyManager()
     private var isCurrentlyFetching = false
     private var hasCompletedInitialDeviceScan = false
     private var previouslyConnectedDeviceIDs: Set<String> = []
     
     init(settings: AppSettings = AppSettings()) {
         self.settings = settings
+        DeviceMonitor.shared = self
         loadProfiles()
         loadRecentWirelessEndpoints()
+        syncHotkeys()
         setupSettingsObservers()
         refresh(isManual: true)
         setupTimer(interval: settings.pollingInterval)
@@ -1057,6 +1062,13 @@ class DeviceMonitor: ObservableObject {
     
     func updateProfile(_ profile: LaunchProfile) {
         guard let index = profiles.firstIndex(where: { $0.id == profile.id }) else { return }
+        if let assignedHotkey = profile.hotkey {
+            for otherIndex in profiles.indices where profiles[otherIndex].id != profile.id {
+                if profiles[otherIndex].hotkey == assignedHotkey {
+                    profiles[otherIndex].hotkey = nil
+                }
+            }
+        }
         profiles[index] = profile
         persistProfiles()
     }
@@ -1072,7 +1084,7 @@ class DeviceMonitor: ObservableObject {
         guard let index = profiles.firstIndex(where: { $0.id == profileID }) else { return nil }
         let source = profiles[index]
         let copyName = String(format: NSLocalizedString("profile_copy_name_format", comment: ""), source.name)
-        let duplicate = LaunchProfile(name: copyName, iconName: source.iconName, configuration: source.configuration)
+        let duplicate = LaunchProfile(name: copyName, iconName: source.iconName, hotkey: nil, configuration: source.configuration)
         profiles.insert(duplicate, at: index + 1)
         persistProfiles()
         return duplicate
@@ -1093,9 +1105,26 @@ class DeviceMonitor: ObservableObject {
         persistProfiles()
     }
     
+    func launchProfileOnPreferredDevice(_ profileID: UUID) {
+        guard let profile = profiles.first(where: { $0.id == profileID }) else { return }
+        if let selectedID = selectedDeviceID,
+           let selected = availableDevices.first(where: { $0.id == selectedID }) {
+            launchProfile(profile, for: selected)
+        } else if let first = availableDevices.first {
+            launchProfile(profile, for: first)
+        }
+    }
+    
+    private func syncHotkeys() {
+        hotkeyManager.sync(profiles: profiles) { [weak self] profileID in
+            self?.launchProfileOnPreferredDevice(profileID)
+        }
+    }
+    
     private func persistProfiles() {
         guard let data = try? JSONEncoder().encode(profiles) else { return }
         UserDefaults.standard.set(data, forKey: Self.profilesDefaultsKey)
+        syncHotkeys()
     }
     
     private func loadProfiles() {

@@ -1,4 +1,5 @@
 import SwiftUI
+import AppIntents
 
 @main
 struct ScrnyApp: App {
@@ -9,6 +10,7 @@ struct ScrnyApp: App {
         let appSettings = AppSettings()
         _settings = StateObject(wrappedValue: appSettings)
         _monitor = StateObject(wrappedValue: DeviceMonitor(settings: appSettings))
+        ScrnyAppShortcuts.updateAppShortcutParameters()
     }
     
     var body: some Scene {
