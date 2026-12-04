@@ -42,6 +42,13 @@ final class DeviceOptions {
         config = LaunchConfiguration()
     }
     
+    func flushPendingSave() {
+        guard let item = saveWorkItem else { return }
+        item.cancel()
+        saveWorkItem = nil
+        saveNow()
+    }
+    
     private func scheduleSave() {
         guard deviceId != nil else { return }
         saveWorkItem?.cancel()

@@ -22,6 +22,11 @@ struct SettingsView: View {
                 .tabItem {
                     Label("settings_tab_tools", systemImage: "wrench.and.screwdriver")
                 }
+            
+            AboutSettingsTab()
+                .tabItem {
+                    Label("settings_tab_about", systemImage: "info.circle")
+                }
         }
         .frame(width: 600, height: 460)
     }
@@ -64,6 +69,9 @@ private struct GeneralSettingsTab: View {
                     Text("interval_10s").tag(10.0)
                     Text("interval_30s").tag(30.0)
                 }
+                
+                Toggle("settings_keep_sessions_on_quit", isOn: $settings.keepSessionsOnQuit)
+                    .help("help_keep_sessions_on_quit")
             }
             
             Section("settings_section_recordings") {
@@ -769,5 +777,90 @@ private struct ToolBinarySection: View {
     private var statusColor: Color {
         guard detectedPath != nil else { return .orange }
         return versionWarning == nil ? .green : .orange
+    }
+}
+
+private struct AboutSettingsTab: View {
+    private static let repositoryURL = URL(string: "https://github.com/owenlejeune/Scrny")!
+    private static let releasesURL = URL(string: "https://github.com/owenlejeune/Scrny/releases")!
+    private static let scrcpyURL = URL(string: "https://github.com/Genymobile/scrcpy")!
+    private static let adbURL = URL(string: "https://developer.android.com/tools/releases/platform-tools")!
+    
+    private var versionString: String {
+        let shortVersion = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.0"
+        let buildNumber = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "1"
+        return String(format: NSLocalizedString("settings_about_version_format", comment: ""), shortVersion, buildNumber)
+    }
+    
+    private var copyrightString: String {
+        if let value = Bundle.main.object(forInfoDictionaryKey: "NSHumanReadableCopyright") as? String,
+           !value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            return value
+        }
+        return NSLocalizedString("settings_about_copyright_fallback", comment: "")
+    }
+    
+    var body: some View {
+        Form {
+            Section {
+                HStack(spacing: 16) {
+                    Image(nsImage: NSApp.applicationIconImage)
+                        .resizable()
+                        .interpolation(.high)
+                        .frame(width: 68, height: 68)
+                    
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("app_title")
+                            .font(.system(size: 18, weight: .semibold))
+                        Text(versionString)
+                            .font(.system(size: 12))
+                            .foregroundStyle(.secondary)
+                        Text("settings_about_tagline")
+                            .font(.system(size: 12))
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                .padding(.vertical, 4)
+            }
+            
+            Section("settings_about_section_project") {
+                LabeledContent("settings_about_source_code") {
+                    Link("settings_about_github_link", destination: Self.repositoryURL)
+                }
+                
+                LabeledContent("settings_about_updates") {
+                    Link("settings_about_releases_link", destination: Self.releasesURL)
+                }
+                
+                LabeledContent("settings_about_license") {
+                    Text("settings_about_mit_license")
+                        .foregroundStyle(.secondary)
+                }
+            }
+            
+            Section {
+                LabeledContent {
+                    Link(destination: Self.scrcpyURL) {
+                        Text(verbatim: "Genymobile/scrcpy")
+                    }
+                } label: {
+                    Text(verbatim: "scrcpy")
+                }
+                
+                LabeledContent("settings_tool_adb") {
+                    Link("settings_about_adb_link", destination: Self.adbURL)
+                }
+            } header: {
+                Text("settings_about_section_credits")
+            } footer: {
+                Text(copyrightString)
+                    .font(.system(size: 11))
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, alignment: .center)
+                    .padding(.top, 4)
+            }
+        }
+        .formStyle(.grouped)
     }
 }

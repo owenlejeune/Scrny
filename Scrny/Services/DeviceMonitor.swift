@@ -251,6 +251,18 @@ final class DeviceMonitor {
         scrcpyService.stopAll()
     }
     
+    func prepareForTermination() {
+        pollingTask?.cancel()
+        binaryDebounceTask?.cancel()
+        deviceTracker.stop()
+        for options in deviceOptionsCache.values {
+            options.flushPendingSave()
+        }
+        if !settings.keepSessionsOnQuit {
+            scrcpyService.stopAll()
+        }
+    }
+    
     func saveProfile(name: String, configuration: LaunchConfiguration) {
         profileStore.save(name: name, configuration: configuration)
     }

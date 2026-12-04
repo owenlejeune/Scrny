@@ -11,6 +11,7 @@ final class AppSettings {
     private static let autoLaunchMapKey = "scrny_auto_launch_profiles"
     private static let knownDevicesKey = "scrny_known_devices"
     private static let deviceNicknamesKey = "scrny_device_nicknames"
+    private static let keepSessionsOnQuitKey = "scrny_keep_sessions_on_quit"
     
     var onPollingIntervalChanged: ((Double) -> Void)?
     var onBinaryPathsChanged: (() -> Void)?
@@ -64,6 +65,12 @@ final class AppSettings {
         }
     }
     
+    var keepSessionsOnQuit: Bool {
+        didSet {
+            UserDefaults.standard.set(keepSessionsOnQuit, forKey: Self.keepSessionsOnQuitKey)
+        }
+    }
+    
     var launchAtLogin: Bool = false
     var launchAtLoginError: String? = nil
     
@@ -89,6 +96,7 @@ final class AppSettings {
         
         knownDevices = (defaults.dictionary(forKey: Self.knownDevicesKey) as? [String: String]) ?? [:]
         deviceNicknames = (defaults.dictionary(forKey: Self.deviceNicknamesKey) as? [String: String]) ?? [:]
+        keepSessionsOnQuit = defaults.bool(forKey: Self.keepSessionsOnQuitKey)
         refreshLaunchAtLoginStatus()
     }
     

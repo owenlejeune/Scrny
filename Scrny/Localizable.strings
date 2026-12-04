@@ -249,9 +249,12 @@
 "settings_tab_general" = "General";
 "settings_tab_profiles" = "Profiles";
 "settings_tab_tools" = "Tools";
+"settings_tab_about" = "About";
 "settings_section_startup" = "Startup & Scanning";
 "settings_launch_at_login" = "Launch Scrny at Login";
 "settings_polling_interval" = "Device Scan Interval";
+"settings_keep_sessions_on_quit" = "Keep Mirroring Sessions Running on Quit";
+"help_keep_sessions_on_quit" = "When disabled, quitting Scrny stops all active scrcpy sessions.";
 "interval_2s" = "Every 2 seconds";
 "interval_5s" = "Every 5 seconds";
 "interval_10s" = "Every 10 seconds";
@@ -329,6 +332,18 @@
 "btn_browse" = "Browse…";
 "btn_auto" = "Auto";
 "btn_rescan_tools" = "Re-scan Tools";
+"settings_about_version_format" = "Version %@ (%@)";
+"settings_about_tagline" = "Native macOS menu bar controller for Android mirroring with scrcpy and ADB.";
+"settings_about_section_project" = "Project";
+"settings_about_source_code" = "Source Code";
+"settings_about_github_link" = "GitHub Repository";
+"settings_about_updates" = "Updates";
+"settings_about_releases_link" = "Check GitHub Releases";
+"settings_about_license" = "License";
+"settings_about_mit_license" = "MIT License";
+"settings_about_section_credits" = "Powered By";
+"settings_about_adb_link" = "Android Platform Tools";
+"settings_about_copyright_fallback" = "Copyright © 2026 Owen LeJeune. All rights reserved.";
 
 /* Errors */
 "err_failed_to_run_adb" = "Failed to run adb devices";
