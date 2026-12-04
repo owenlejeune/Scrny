@@ -32,6 +32,15 @@ struct Device: Identifiable, Equatable {
                lowerSerial.contains("localhost:")
     }
     
+    var isWireless: Bool {
+        guard !isEmulator else { return false }
+        return serial.contains("._adb-tls-connect._tcp") || serial.contains(":")
+    }
+    
+    var isUSB: Bool {
+        !isEmulator && !isWireless
+    }
+    
     var shortName: String {
         if let model = model {
             return model.replacingOccurrences(of: "_", with: " ")

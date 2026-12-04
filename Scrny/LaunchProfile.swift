@@ -12,6 +12,12 @@ struct DeviceDisplay: Identifiable, Equatable, Hashable {
     let details: String
 }
 
+struct WirelessEndpoint: Identifiable, Codable, Equatable, Hashable {
+    var id: String { address }
+    let address: String
+    var name: String?
+}
+
 struct LaunchConfiguration: Codable, Equatable, Hashable {
     var videoSource: String = "display"
     var cameraFacing: String = "back"

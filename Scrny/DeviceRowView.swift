@@ -32,6 +32,10 @@ struct DeviceRowView: View {
         deviceSessions.count
     }
     
+    private var isSwitchingToWireless: Bool {
+        monitor.switchingToWirelessDeviceIDs.contains(device.id)
+    }
+    
     private var canInteract: Bool {
         device.isAvailable && monitor.scrcpyPath != nil
     }
@@ -54,18 +58,30 @@ struct DeviceRowView: View {
                     }
                     
                     VStack(alignment: .leading, spacing: 1) {
-                        Text(device.shortName)
-                            .font(.system(size: 13, weight: .medium))
-                            .foregroundStyle(device.isAvailable ? .primary : .secondary)
-                            .lineLimit(1)
-                            .truncationMode(.tail)
+                        HStack(spacing: 4) {
+                            Text(device.shortName)
+                                .font(.system(size: 13, weight: .medium))
+                                .foregroundStyle(device.isAvailable ? .primary : .secondary)
+                                .lineLimit(1)
+                                .truncationMode(.tail)
+                            
+                            if device.isWireless {
+                                Image(systemName: "wifi")
+                                    .font(.system(size: 10, weight: .medium))
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
                         
                         subtitleView
                     }
                     
                     Spacer(minLength: 4)
                     
-                    if canInteract && isHoveringRow {
+                    if isSwitchingToWireless {
+                        ProgressView()
+                            .controlSize(.mini)
+                            .frame(width: 18, height: 18)
+                    } else if canInteract && isHoveringRow {
                         Image(systemName: activeCount > 0 ? "plus" : "play.fill")
                             .font(.system(size: 10.5, weight: .semibold))
                             .foregroundStyle(.secondary)
@@ -168,6 +184,23 @@ struct DeviceRowView: View {
                 onInspectOptions()
             }) {
                 Label("ctx_launch_options", systemImage: "slider.horizontal.3")
+            }
+            
+            if device.isUSB && device.isAvailable && monitor.adbPath != nil {
+                Button(action: {
+                    monitor.switchToWireless(device: device)
+                }) {
+                    Label("ctx_switch_to_wireless", systemImage: "wifi")
+                }
+                .disabled(isSwitchingToWireless)
+            }
+            
+            if device.isWireless && monitor.adbPath != nil {
+                Button(role: .destructive, action: {
+                    monitor.disconnectWireless(device: device)
+                }) {
+                    Label("ctx_disconnect_wireless", systemImage: "wifi.slash")
+                }
             }
             
             if activeCount > 0 {

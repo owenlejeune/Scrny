@@ -1,6 +1,11 @@
 import SwiftUI
 import Combine
 
+struct WirelessNotice: Equatable {
+    let message: String
+    let isError: Bool
+}
+
 class DeviceMonitor: ObservableObject {
     @Published var adbPath: String? = nil
     @Published var scrcpyPath: String? = nil
@@ -16,10 +21,15 @@ class DeviceMonitor: ObservableObject {
     @Published var displaysByDevice: [String: [DeviceDisplay]] = [:]
     @Published var loadingDisplaysForDevice: Set<String> = []
     @Published var lastRecordingURL: URL? = nil
+    @Published var recentWirelessEndpoints: [WirelessEndpoint] = []
+    @Published var switchingToWirelessDeviceIDs: Set<String> = []
+    @Published var isWirelessActionInProgress: Bool = false
+    @Published var wirelessNotice: WirelessNotice? = nil
     var deviceOptions: [String: DeviceOptions] = [:]
     private var runningProcesses: [UUID: Process] = [:]
     
     private static let profilesDefaultsKey = "scrny_launch_profiles"
+    private static let wirelessEndpointsDefaultsKey = "scrny_recent_wireless_endpoints"
     
     var emulators: [Device] {
         devices.filter { $0.isEmulator }
@@ -38,6 +48,7 @@ class DeviceMonitor: ObservableObject {
     
     init() {
         loadProfiles()
+        loadRecentWirelessEndpoints()
         refresh()
         setupTimer()
     }
@@ -192,6 +203,232 @@ class DeviceMonitor: ObservableObject {
     
     func dismissLastRecording() {
         lastRecordingURL = nil
+    }
+    
+    func dismissWirelessNotice() {
+        wirelessNotice = nil
+    }
+    
+    func switchToWireless(device: Device) {
+        guard let adbPath = adbPath, device.isUSB, device.isAvailable else { return }
+        guard !switchingToWirelessDeviceIDs.contains(device.id) else { return }
+        
+        switchingToWirelessDeviceIDs.insert(device.id)
+        wirelessNotice = nil
+        let serial = device.serial
+        let deviceID = device.id
+        let deviceName = device.shortName
+        
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            guard let self = self else { return }
+            
+            guard let ip = self.detectDeviceIPAddress(adbPath: adbPath, serial: serial) else {
+                DispatchQueue.main.async {
+                    self.switchingToWirelessDeviceIDs.remove(deviceID)
+                    self.wirelessNotice = WirelessNotice(
+                        message: NSLocalizedString("err_wireless_no_ip", comment: ""),
+                        isError: true
+                    )
+                }
+                return
+            }
+            
+            _ = self.runADBCommand(adbPath: adbPath, arguments: ["-s", serial, "tcpip", "5555"])
+            Thread.sleep(forTimeInterval: 1.0)
+            
+            let address = "\(ip):5555"
+            var output = self.runADBCommand(adbPath: adbPath, arguments: ["connect", address]) ?? ""
+            if !self.isADBConnectSuccess(output) {
+                Thread.sleep(forTimeInterval: 1.0)
+                output = self.runADBCommand(adbPath: adbPath, arguments: ["connect", address]) ?? ""
+            }
+            
+            let succeeded = self.isADBConnectSuccess(output)
+            let cleanedOutput = output.trimmingCharacters(in: .whitespacesAndNewlines)
+            
+            DispatchQueue.main.async {
+                self.switchingToWirelessDeviceIDs.remove(deviceID)
+                if succeeded {
+                    self.recordRecentWirelessEndpoint(address: address, name: deviceName)
+                    self.wirelessNotice = WirelessNotice(
+                        message: String(format: NSLocalizedString("status_wireless_switched", comment: ""), address),
+                        isError: false
+                    )
+                    self.refresh(isManual: true)
+                } else {
+                    self.wirelessNotice = WirelessNotice(
+                        message: cleanedOutput.isEmpty
+                            ? NSLocalizedString("err_wireless_connect_failed", comment: "")
+                            : cleanedOutput,
+                        isError: true
+                    )
+                }
+            }
+        }
+    }
+    
+    func connectWireless(address rawAddress: String, name: String? = nil, completion: ((Bool, String) -> Void)? = nil) {
+        guard let adbPath = adbPath else {
+            completion?(false, NSLocalizedString("err_adb_not_found", comment: ""))
+            return
+        }
+        let normalized = normalizeWirelessAddress(rawAddress)
+        guard !normalized.isEmpty else {
+            completion?(false, NSLocalizedString("err_wireless_invalid_address", comment: ""))
+            return
+        }
+        guard !isWirelessActionInProgress else { return }
+        
+        isWirelessActionInProgress = true
+        
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            guard let self = self else { return }
+            let output = self.runADBCommand(adbPath: adbPath, arguments: ["connect", normalized]) ?? ""
+            let succeeded = self.isADBConnectSuccess(output)
+            let cleaned = output.trimmingCharacters(in: .whitespacesAndNewlines)
+            
+            DispatchQueue.main.async {
+                self.isWirelessActionInProgress = false
+                if succeeded {
+                    self.recordRecentWirelessEndpoint(address: normalized, name: name)
+                    self.refresh(isManual: true)
+                    let message = String(format: NSLocalizedString("status_wireless_connected", comment: ""), normalized)
+                    completion?(true, message)
+                } else {
+                    let message = cleaned.isEmpty
+                        ? NSLocalizedString("err_wireless_connect_failed", comment: "")
+                        : cleaned
+                    completion?(false, message)
+                }
+            }
+        }
+    }
+    
+    func pairWireless(address rawAddress: String, code rawCode: String, completion: ((Bool, String) -> Void)? = nil) {
+        guard let adbPath = adbPath else {
+            completion?(false, NSLocalizedString("err_adb_not_found", comment: ""))
+            return
+        }
+        let address = rawAddress.trimmingCharacters(in: .whitespacesAndNewlines)
+        let code = rawCode.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !address.isEmpty, address.contains(":"), !code.isEmpty else {
+            completion?(false, NSLocalizedString("err_wireless_invalid_pair", comment: ""))
+            return
+        }
+        guard !isWirelessActionInProgress else { return }
+        
+        isWirelessActionInProgress = true
+        
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            guard let self = self else { return }
+            let output = self.runADBCommand(adbPath: adbPath, arguments: ["pair", address, code]) ?? ""
+            let lower = output.lowercased()
+            let succeeded = lower.contains("successfully paired")
+            let cleaned = output.trimmingCharacters(in: .whitespacesAndNewlines)
+            
+            DispatchQueue.main.async {
+                self.isWirelessActionInProgress = false
+                if succeeded {
+                    self.refresh(isManual: true)
+                    completion?(true, NSLocalizedString("status_wireless_paired", comment: ""))
+                } else {
+                    let message = cleaned.isEmpty
+                        ? NSLocalizedString("err_wireless_pair_failed", comment: "")
+                        : cleaned
+                    completion?(false, message)
+                }
+            }
+        }
+    }
+    
+    func disconnectWireless(device: Device) {
+        guard let adbPath = adbPath, device.isWireless else { return }
+        stopAllSessions(for: device.id)
+        let serial = device.serial
+        
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            guard let self = self else { return }
+            _ = self.runADBCommand(adbPath: adbPath, arguments: ["disconnect", serial])
+            DispatchQueue.main.async {
+                self.refresh(isManual: true)
+            }
+        }
+    }
+    
+    func removeRecentWirelessEndpoint(_ address: String) {
+        recentWirelessEndpoints.removeAll { $0.address == address }
+        persistRecentWirelessEndpoints()
+    }
+    
+    private func recordRecentWirelessEndpoint(address: String, name: String?) {
+        let existingName = recentWirelessEndpoints.first(where: { $0.address == address })?.name
+        recentWirelessEndpoints.removeAll { $0.address == address }
+        recentWirelessEndpoints.insert(WirelessEndpoint(address: address, name: name ?? existingName), at: 0)
+        if recentWirelessEndpoints.count > 5 {
+            recentWirelessEndpoints = Array(recentWirelessEndpoints.prefix(5))
+        }
+        persistRecentWirelessEndpoints()
+    }
+    
+    private func persistRecentWirelessEndpoints() {
+        guard let data = try? JSONEncoder().encode(recentWirelessEndpoints) else { return }
+        UserDefaults.standard.set(data, forKey: Self.wirelessEndpointsDefaultsKey)
+    }
+    
+    private func loadRecentWirelessEndpoints() {
+        guard let data = UserDefaults.standard.data(forKey: Self.wirelessEndpointsDefaultsKey),
+              let decoded = try? JSONDecoder().decode([WirelessEndpoint].self, from: data) else {
+            return
+        }
+        recentWirelessEndpoints = decoded
+    }
+    
+    private func normalizeWirelessAddress(_ raw: String) -> String {
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, !trimmed.contains(" ") else { return "" }
+        if trimmed.contains(":") {
+            return trimmed
+        }
+        return "\(trimmed):5555"
+    }
+    
+    private func isADBConnectSuccess(_ output: String) -> Bool {
+        let lower = output.lowercased()
+        return lower.contains("connected to") && !lower.contains("cannot connect") && !lower.contains("failed to connect")
+    }
+    
+    private func detectDeviceIPAddress(adbPath: String, serial: String) -> String? {
+        if let routeOutput = runADBCommand(adbPath: adbPath, arguments: ["-s", serial, "shell", "ip", "route"]) {
+            for line in routeOutput.components(separatedBy: .newlines) {
+                let tokens = line.components(separatedBy: .whitespacesAndTabs).filter { !$0.isEmpty }
+                if let srcIndex = tokens.firstIndex(of: "src"), srcIndex + 1 < tokens.count {
+                    let ip = tokens[srcIndex + 1]
+                    if isUsableLANIPv4(ip) {
+                        return ip
+                    }
+                }
+            }
+        }
+        
+        if let addrOutput = runADBCommand(adbPath: adbPath, arguments: ["-s", serial, "shell", "ip", "-f", "inet", "addr", "show", "wlan0"]) {
+            for line in addrOutput.components(separatedBy: .newlines) {
+                let tokens = line.components(separatedBy: .whitespacesAndTabs).filter { !$0.isEmpty }
+                if let inetIndex = tokens.firstIndex(of: "inet"), inetIndex + 1 < tokens.count {
+                    let ip = tokens[inetIndex + 1].components(separatedBy: "/").first ?? ""
+                    if isUsableLANIPv4(ip) {
+                        return ip
+                    }
+                }
+            }
+        }
+        
+        return nil
+    }
+    
+    private func isUsableLANIPv4(_ candidate: String) -> Bool {
+        let octets = candidate.split(separator: ".")
+        guard octets.count == 4, octets.allSatisfy({ UInt8($0) != nil }) else { return false }
+        return !candidate.hasPrefix("127.") && !candidate.hasPrefix("169.254.")
     }
     
     func fetchDisplays(for device: Device, force: Bool = false) {

@@ -2,12 +2,18 @@ import SwiftUI
 import AppKit
 
 struct MainPopoverView: View {
+    private enum Destination: Equatable {
+        case root
+        case deviceOptions(String)
+        case wireless
+    }
+    
     @ObservedObject var monitor: DeviceMonitor
-    @State private var inspectedDeviceID: String? = nil
+    @State private var destination: Destination = .root
     
     private var inspectedDevice: Device? {
-        guard let inspectedDeviceID else { return nil }
-        return monitor.devices.first(where: { $0.id == inspectedDeviceID })
+        guard case let .deviceOptions(deviceID) = destination else { return nil }
+        return monitor.devices.first(where: { $0.id == deviceID })
     }
     
     private var totalContentRows: Int {
@@ -22,7 +28,20 @@ struct MainPopoverView: View {
                     device: device,
                     onBack: {
                         withAnimation(.easeInOut(duration: 0.18)) {
-                            inspectedDeviceID = nil
+                            destination = .root
+                        }
+                    }
+                )
+                .transition(.asymmetric(
+                    insertion: .move(edge: .trailing).combined(with: .opacity),
+                    removal: .move(edge: .trailing).combined(with: .opacity)
+                ))
+            } else if destination == .wireless {
+                WirelessADBView(
+                    monitor: monitor,
+                    onBack: {
+                        withAnimation(.easeInOut(duration: 0.18)) {
+                            destination = .root
                         }
                     }
                 )
@@ -40,9 +59,9 @@ struct MainPopoverView: View {
         }
         .clipped()
         .onChange(of: monitor.devices) { _, devices in
-            if let id = inspectedDeviceID, !devices.contains(where: { $0.id == id }) {
+            if case let .deviceOptions(id) = destination, !devices.contains(where: { $0.id == id }) {
                 withAnimation(.easeInOut(duration: 0.18)) {
-                    inspectedDeviceID = nil
+                    destination = .root
                 }
             }
         }
@@ -131,6 +150,18 @@ struct MainPopoverView: View {
                 PopoverDivider()
             }
             
+            if let notice = monitor.wirelessNotice {
+                WirelessNoticeBanner(notice: notice) {
+                    withAnimation(.easeInOut(duration: 0.15)) {
+                        monitor.dismissWirelessNotice()
+                    }
+                }
+                .padding(.horizontal, 10)
+                .padding(.vertical, 8)
+                
+                PopoverDivider()
+            }
+            
             if let recordingURL = monitor.lastRecordingURL {
                 RecordingSavedBanner(
                     url: recordingURL,
@@ -171,6 +202,17 @@ struct MainPopoverView: View {
                         }
                     )
                 }
+                
+                MenuActionRow(
+                    title: "btn_connect_wireless",
+                    systemImage: "wifi",
+                    isDisabled: monitor.adbPath == nil,
+                    action: {
+                        withAnimation(.easeInOut(duration: 0.18)) {
+                            destination = .wireless
+                        }
+                    }
+                )
                 
                 MenuActionRow(
                     title: monitor.isChecking ? "btn_refreshing" : "btn_refresh_devices",
@@ -245,7 +287,7 @@ struct MainPopoverView: View {
                         systemImage: "smartphone",
                         onInspectOptions: {
                             withAnimation(.easeInOut(duration: 0.18)) {
-                                inspectedDeviceID = device.id
+                                destination = .deviceOptions(device.id)
                             }
                         }
                     )
@@ -267,7 +309,7 @@ struct MainPopoverView: View {
                         systemImage: "display",
                         onInspectOptions: {
                             withAnimation(.easeInOut(duration: 0.18)) {
-                                inspectedDeviceID = device.id
+                                destination = .deviceOptions(device.id)
                             }
                         }
                     )
@@ -295,6 +337,46 @@ struct MainPopoverView: View {
         .padding(.horizontal, 20)
         .padding(.vertical, 24)
         .frame(maxWidth: .infinity)
+    }
+}
+
+private struct WirelessNoticeBanner: View {
+    let notice: WirelessNotice
+    let onDismiss: () -> Void
+    
+    var body: some View {
+        HStack(spacing: 8) {
+            Image(systemName: notice.isError ? "exclamationmark.triangle.fill" : "wifi")
+                .font(.system(size: 13))
+                .foregroundStyle(notice.isError ? Color.orange : Color.green)
+                .frame(width: 22, height: 22)
+            
+            Text(notice.message)
+                .font(.system(size: 11.5))
+                .foregroundStyle(.primary)
+                .lineLimit(3)
+            
+            Spacer(minLength: 4)
+            
+            CircularIconButton(
+                systemImage: "xmark",
+                size: 20,
+                iconSize: 9.5,
+                tint: .secondary,
+                action: onDismiss
+            )
+            .help(Text("btn_dismiss"))
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 7)
+        .background(
+            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                .fill((notice.isError ? Color.orange : Color.green).opacity(0.08))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                .strokeBorder((notice.isError ? Color.orange : Color.green).opacity(0.2), lineWidth: 0.5)
+        )
     }
 }
 

@@ -1,6 +1,9 @@
 /* App General */
 "app_title" = "Scrny";
 "btn_refresh_devices" = "Refresh Devices";
+"btn_connect_wireless" = "Connect Wireless Device…";
+"btn_connect" = "Connect";
+"btn_pair_device" = "Pair Device";
 "btn_refreshing" = "Refreshing…";
 "btn_quit" = "Quit Scrny";
 "btn_stop_all" = "Stop All";
@@ -17,6 +20,7 @@
 "btn_use_package" = "Use \"%@\"";
 "help_refresh" = "Refresh Devices (⌘R)";
 "help_refresh_apps" = "Refresh Installed Apps";
+"help_remove_recent" = "Remove Recent Device";
 "help_back" = "Back";
 "help_launch_options" = "Options & Profiles";
 "help_launch_profile" = "Launch Saved Profile";
@@ -102,6 +106,7 @@
 "section_physical" = "Devices";
 "section_emulators" = "Emulators";
 "section_profiles" = "Profiles";
+"section_recent_wireless" = "Recent";
 "section_display_window" = "Display & Window";
 "section_device_audio" = "Device & Audio";
 "section_advanced" = "Advanced";
@@ -191,8 +196,32 @@
 "ctx_stop_mirroring" = "Stop Mirroring";
 "ctx_stop_device_sessions" = "Stop Device Sessions";
 "ctx_launch_options" = "Options & Profiles…";
+"ctx_switch_to_wireless" = "Switch to Wireless (Wi-Fi)";
+"ctx_disconnect_wireless" = "Disconnect Wireless";
 "ctx_copy_serial" = "Copy Serial Number";
 "ctx_reset_options" = "Reset to Defaults";
+
+/* Wireless ADB */
+"wireless_title" = "Wireless ADB";
+"wireless_tab_connect" = "Connect";
+"wireless_tab_pair" = "Pair";
+"wireless_ip_label" = "IP Address";
+"wireless_ip_placeholder" = "192.168.1.42";
+"wireless_port_label" = "Port";
+"wireless_port_placeholder" = "5555";
+"wireless_pair_hint" = "On Android, open Developer Options → Wireless Debugging → Pair device with pairing code.";
+"wireless_pair_address_label" = "IP Address & Port";
+"wireless_pair_address_placeholder" = "192.168.1.42:37123";
+"wireless_pair_code_label" = "Pairing Code";
+"wireless_pair_code_placeholder" = "123456";
+"status_wireless_switched" = "Connected wirelessly at %@ — you can unplug USB.";
+"status_wireless_connected" = "Connected to %@";
+"status_wireless_paired" = "Paired! Enter the Wireless Debugging port to connect.";
+"err_wireless_no_ip" = "Could not detect the device's Wi-Fi IP address. Check that Wi-Fi is connected.";
+"err_wireless_invalid_address" = "Enter a valid IP address (e.g. 192.168.1.42).";
+"err_wireless_invalid_pair" = "Enter both IP:port and the 6-digit pairing code.";
+"err_wireless_connect_failed" = "Failed to connect to wireless device.";
+"err_wireless_pair_failed" = "Failed to pair with wireless device.";
 
 /* Errors */
 "err_failed_to_run_adb" = "Failed to run adb devices";
