@@ -2,7 +2,14 @@ import SwiftUI
 
 @main
 struct ScrnyApp: App {
-    @StateObject private var monitor = DeviceMonitor()
+    @StateObject private var settings: AppSettings
+    @StateObject private var monitor: DeviceMonitor
+    
+    init() {
+        let appSettings = AppSettings()
+        _settings = StateObject(wrappedValue: appSettings)
+        _monitor = StateObject(wrappedValue: DeviceMonitor(settings: appSettings))
+    }
     
     var body: some Scene {
         MenuBarExtra {
@@ -28,5 +35,9 @@ struct ScrnyApp: App {
             }
         }
         .menuBarExtraStyle(.window)
+        
+        Settings {
+            SettingsView(settings: settings, monitor: monitor)
+        }
     }
 }

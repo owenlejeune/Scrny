@@ -9,6 +9,7 @@ struct MainPopoverView: View {
     }
     
     @ObservedObject var monitor: DeviceMonitor
+    @Environment(\.openSettings) private var openSettings
     @State private var destination: Destination = .root
     
     private var inspectedDevice: Device? {
@@ -223,6 +224,16 @@ struct MainPopoverView: View {
                     }
                 )
                 .keyboardShortcut("r", modifiers: .command)
+                
+                MenuActionRow(
+                    title: "btn_settings",
+                    shortcutHint: "⌘,",
+                    action: {
+                        NSApp.activate()
+                        openSettings()
+                    }
+                )
+                .keyboardShortcut(",", modifiers: .command)
                 
                 MenuActionRow(
                     title: "btn_quit",
@@ -601,7 +612,7 @@ private struct ProfileMenuRow: View {
                     .fill(Color.primary.opacity(isHovering && canLaunch ? 0.14 : 0.08))
                     .frame(width: 26, height: 26)
                 
-                Image(systemName: "bookmark.fill")
+                Image(systemName: profile.iconName)
                     .font(.system(size: 11, weight: .medium))
                     .foregroundStyle(canLaunch ? .primary : .secondary)
             }

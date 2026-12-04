@@ -320,9 +320,11 @@ struct DeviceOptionsView: View {
                             .fixedSize()
                         }
                         
-                        Text("hint_record_location")
+                        Text(String(format: NSLocalizedString("hint_record_location_format", comment: ""), monitor.settings.displayRecordingsDirectory))
                             .font(.system(size: 10.5))
                             .foregroundStyle(.tertiary)
+                            .lineLimit(1)
+                            .truncationMode(.middle)
                     }
                     .padding(.leading, 36)
                     .padding(.trailing, 14)
@@ -1002,7 +1004,7 @@ private struct DeviceProfileRow: View {
         HStack(spacing: 6) {
             Button(action: onLaunch) {
                 HStack(spacing: 8) {
-                    Image(systemName: "bookmark.fill")
+                    Image(systemName: profile.iconName)
                         .font(.system(size: 11, weight: .medium))
                         .foregroundStyle(.secondary)
                         .frame(width: 16, alignment: .center)

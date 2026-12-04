@@ -102,7 +102,7 @@ struct DeviceRowView: View {
                             monitor.selectedDeviceID = device.id
                             monitor.launchProfile(profile, for: device)
                         }) {
-                            Text(profile.name)
+                            Label(profile.name, systemImage: profile.iconName)
                         }
                     }
                 } label: {

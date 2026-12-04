@@ -657,14 +657,51 @@ struct LaunchConfiguration: Codable, Equatable, Hashable {
 }
 
 struct LaunchProfile: Identifiable, Codable, Equatable {
+    static let availableIcons: [String] = [
+        "bookmark.fill",
+        "play.rectangle.fill",
+        "rectangle.on.rectangle",
+        "display",
+        "globe",
+        "gamecontroller.fill",
+        "camera.fill",
+        "record.circle",
+        "bolt.fill",
+        "tv.fill",
+        "sparkles",
+        "terminal.fill"
+    ]
+    
     let id: UUID
     var name: String
+    var iconName: String
     var configuration: LaunchConfiguration
     
-    init(id: UUID = UUID(), name: String, configuration: LaunchConfiguration) {
+    private enum CodingKeys: String, CodingKey {
+        case id
+        case name
+        case iconName
+        case configuration
+    }
+    
+    init(
+        id: UUID = UUID(),
+        name: String,
+        iconName: String = "bookmark.fill",
+        configuration: LaunchConfiguration
+    ) {
         self.id = id
         self.name = name
+        self.iconName = iconName
         self.configuration = configuration
+    }
+    
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        id = try container.decode(UUID.self, forKey: .id)
+        name = try container.decode(String.self, forKey: .name)
+        iconName = try container.decodeIfPresent(String.self, forKey: .iconName) ?? "bookmark.fill"
+        configuration = try container.decode(LaunchConfiguration.self, forKey: .configuration)
     }
 }
 

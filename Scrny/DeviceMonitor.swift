@@ -7,8 +7,12 @@ struct WirelessNotice: Equatable {
 }
 
 class DeviceMonitor: ObservableObject {
+    let settings: AppSettings
+    
     @Published var adbPath: String? = nil
     @Published var scrcpyPath: String? = nil
+    @Published var adbVersion: String? = nil
+    @Published var scrcpyVersion: String? = nil
     @Published var devices: [Device] = []
     @Published var isChecking: Bool = false
     @Published var errorMessage: String? = nil
@@ -44,21 +48,47 @@ class DeviceMonitor: ObservableObject {
     }
     
     private var timer: AnyCancellable?
+    private var settingsCancellables = Set<AnyCancellable>()
     private var isCurrentlyFetching = false
+    private var hasCompletedInitialDeviceScan = false
+    private var previouslyConnectedDeviceIDs: Set<String> = []
     
-    init() {
+    init(settings: AppSettings = AppSettings()) {
+        self.settings = settings
         loadProfiles()
         loadRecentWirelessEndpoints()
-        refresh()
-        setupTimer()
+        setupSettingsObservers()
+        refresh(isManual: true)
+        setupTimer(interval: settings.pollingInterval)
     }
     
     func sessions(for deviceID: String) -> [ScrcpySession] {
         activeSessions.filter { $0.deviceID == deviceID }
     }
     
-    private func setupTimer() {
-        timer = Timer.publish(every: 5.0, on: .main, in: .common)
+    private func setupSettingsObservers() {
+        settings.$pollingInterval
+            .dropFirst()
+            .removeDuplicates()
+            .sink { [weak self] interval in
+                self?.setupTimer(interval: interval)
+            }
+            .store(in: &settingsCancellables)
+        
+        Publishers.Merge(
+            settings.$customADBPath.dropFirst(),
+            settings.$customScrcpyPath.dropFirst()
+        )
+        .debounce(for: .milliseconds(350), scheduler: DispatchQueue.main)
+        .sink { [weak self] _ in
+            self?.refresh(isManual: true)
+        }
+        .store(in: &settingsCancellables)
+    }
+    
+    private func setupTimer(interval: Double) {
+        timer?.cancel()
+        timer = Timer.publish(every: max(1.0, interval), on: .main, in: .common)
             .autoconnect()
             .sink { [weak self] _ in
                 self?.refresh()
@@ -73,18 +103,37 @@ class DeviceMonitor: ObservableObject {
             isChecking = true
         }
         
+        let customADB = settings.customADBPath
+        let customScrcpy = settings.customScrcpyPath
+        let shouldDetectVersions = isManual || (adbPath != nil && adbVersion == nil) || (scrcpyPath != nil && scrcpyVersion == nil)
+        
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             guard let self = self else { return }
             
-            let adb = self.findADBPath()
-            let scrcpy = self.findScrcpyPath()
+            let adb = self.findADBPath(customPath: customADB)
+            let scrcpy = self.findScrcpyPath(customPath: customScrcpy)
+            let detectedADBVersion: String? = shouldDetectVersions ? adb.flatMap { self.detectADBVersion(adbPath: $0) } : nil
+            let detectedScrcpyVersion: String? = shouldDetectVersions ? scrcpy.flatMap { self.detectScrcpyVersion(scrcpyPath: $0) } : nil
             
             DispatchQueue.main.async {
-                if self.adbPath != adb {
+                let adbChanged = self.adbPath != adb
+                let scrcpyChanged = self.scrcpyPath != scrcpy
+                
+                if adbChanged {
                     self.adbPath = adb
                 }
-                if self.scrcpyPath != scrcpy {
+                if scrcpyChanged {
                     self.scrcpyPath = scrcpy
+                }
+                if adb == nil {
+                    self.adbVersion = nil
+                } else if shouldDetectVersions || adbChanged {
+                    self.adbVersion = detectedADBVersion ?? self.adbVersion
+                }
+                if scrcpy == nil {
+                    self.scrcpyVersion = nil
+                } else if shouldDetectVersions || scrcpyChanged {
+                    self.scrcpyVersion = detectedScrcpyVersion ?? self.scrcpyVersion
                 }
                 
                 if let adbPath = adb {
@@ -457,9 +506,7 @@ class DeviceMonitor: ObservableObject {
     }
     
     private func makeRecordingURL(for device: Device, format: String) -> URL? {
-        let moviesDir = FileManager.default.urls(for: .moviesDirectory, in: .userDomainMask).first
-            ?? FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Movies")
-        let scrnyDir = moviesDir.appendingPathComponent("Scrny", isDirectory: true)
+        let scrnyDir = settings.resolvedRecordingsDirectory
         
         do {
             try FileManager.default.createDirectory(at: scrnyDir, withIntermediateDirectories: true)
@@ -648,14 +695,53 @@ class DeviceMonitor: ObservableObject {
         persistProfiles()
     }
     
+    @discardableResult
+    func createProfile(
+        name: String,
+        iconName: String = "bookmark.fill",
+        configuration: LaunchConfiguration = LaunchConfiguration()
+    ) -> LaunchProfile {
+        let profile = LaunchProfile(name: name, iconName: iconName, configuration: configuration)
+        profiles.append(profile)
+        persistProfiles()
+        return profile
+    }
+    
+    func updateProfile(_ profile: LaunchProfile) {
+        guard let index = profiles.firstIndex(where: { $0.id == profile.id }) else { return }
+        profiles[index] = profile
+        persistProfiles()
+    }
+    
     func updateProfile(_ profileID: UUID, configuration: LaunchConfiguration) {
         guard let index = profiles.firstIndex(where: { $0.id == profileID }) else { return }
         profiles[index].configuration = configuration
         persistProfiles()
     }
     
+    @discardableResult
+    func duplicateProfile(_ profileID: UUID) -> LaunchProfile? {
+        guard let index = profiles.firstIndex(where: { $0.id == profileID }) else { return nil }
+        let source = profiles[index]
+        let copyName = String(format: NSLocalizedString("profile_copy_name_format", comment: ""), source.name)
+        let duplicate = LaunchProfile(name: copyName, iconName: source.iconName, configuration: source.configuration)
+        profiles.insert(duplicate, at: index + 1)
+        persistProfiles()
+        return duplicate
+    }
+    
+    func moveProfile(_ profileID: UUID, offset: Int) {
+        guard let index = profiles.firstIndex(where: { $0.id == profileID }) else { return }
+        let target = index + offset
+        guard target >= 0 && target < profiles.count else { return }
+        let item = profiles.remove(at: index)
+        profiles.insert(item, at: target)
+        persistProfiles()
+    }
+    
     func deleteProfile(_ profileID: UUID) {
         profiles.removeAll { $0.id == profileID }
+        settings.clearAutoLaunchReferences(to: profileID)
         persistProfiles()
     }
     
@@ -691,7 +777,12 @@ class DeviceMonitor: ObservableObject {
         stopScrcpy(for: device)
     }
     
-    private func findADBPath() -> String? {
+    private func findADBPath(customPath: String) -> String? {
+        let trimmedCustom = (customPath.trimmingCharacters(in: .whitespacesAndNewlines) as NSString).expandingTildeInPath
+        if !trimmedCustom.isEmpty, FileManager.default.isExecutableFile(atPath: trimmedCustom) {
+            return trimmedCustom
+        }
+        
         let standardPaths = [
             "/opt/homebrew/bin/adb",
             "/usr/local/bin/adb",
@@ -713,7 +804,12 @@ class DeviceMonitor: ObservableObject {
         return nil
     }
     
-    private func findScrcpyPath() -> String? {
+    private func findScrcpyPath(customPath: String) -> String? {
+        let trimmedCustom = (customPath.trimmingCharacters(in: .whitespacesAndNewlines) as NSString).expandingTildeInPath
+        if !trimmedCustom.isEmpty, FileManager.default.isExecutableFile(atPath: trimmedCustom) {
+            return trimmedCustom
+        }
+        
         let standardPaths = [
             "/opt/homebrew/bin/scrcpy",
             "/usr/local/bin/scrcpy"
@@ -734,6 +830,29 @@ class DeviceMonitor: ObservableObject {
         return nil
     }
     
+    private func detectADBVersion(adbPath: String) -> String? {
+        guard let output = runADBCommand(adbPath: adbPath, arguments: ["version"]) else { return nil }
+        for line in output.components(separatedBy: .newlines) {
+            let trimmed = line.trimmingCharacters(in: .whitespacesAndNewlines)
+            if trimmed.lowercased().hasPrefix("version ") {
+                return String(trimmed.dropFirst("version ".count))
+            }
+        }
+        return output.components(separatedBy: .newlines).first?.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+    
+    private func detectScrcpyVersion(scrcpyPath: String) -> String? {
+        guard let output = runCommandOutput(executablePath: scrcpyPath, arguments: ["--version"]) else { return nil }
+        guard let firstLine = output.components(separatedBy: .newlines).first?.trimmingCharacters(in: .whitespacesAndNewlines) else {
+            return nil
+        }
+        let tokens = firstLine.components(separatedBy: .whitespacesAndTabs).filter { !$0.isEmpty }
+        if tokens.count >= 2, tokens[0].lowercased() == "scrcpy" {
+            return tokens[1]
+        }
+        return firstLine
+    }
+    
     private func fetchDevices(adbPath: String, isManual: Bool) {
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             guard let self = self else { return }
@@ -747,6 +866,25 @@ class DeviceMonitor: ObservableObject {
                 
                 if let output = output {
                     let parsed = self.parseDevices(output)
+                    
+                    for device in parsed {
+                        self.settings.rememberDevice(device)
+                    }
+                    
+                    let currentAvailableIDs = Set(parsed.filter(\.isAvailable).map(\.id))
+                    if self.hasCompletedInitialDeviceScan {
+                        let newlyConnectedIDs = currentAvailableIDs.subtracting(self.previouslyConnectedDeviceIDs)
+                        for device in parsed where newlyConnectedIDs.contains(device.id) {
+                            if let profileID = self.settings.autoLaunchProfilesByDevice[device.id],
+                               let profile = self.profiles.first(where: { $0.id == profileID }),
+                               self.sessions(for: device.id).isEmpty {
+                                self.launchProfile(profile, for: device)
+                            }
+                        }
+                    } else {
+                        self.hasCompletedInitialDeviceScan = true
+                    }
+                    self.previouslyConnectedDeviceIDs = currentAvailableIDs
                     
                     if self.devices != parsed {
                         self.devices = parsed

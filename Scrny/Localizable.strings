@@ -1,6 +1,7 @@
 /* App General */
 "app_title" = "Scrny";
 "btn_refresh_devices" = "Refresh Devices";
+"btn_settings" = "Settings…";
 "btn_connect_wireless" = "Connect Wireless Device…";
 "btn_connect" = "Connect";
 "btn_pair_device" = "Pair Device";
@@ -87,7 +88,7 @@
 "status_no_matching_apps" = "No matching apps";
 "status_custom_package_hint" = "Type a package name (e.g. com.brave.browser) to use it directly.";
 "status_recording_saved" = "Recording Saved";
-"hint_record_location" = "Saves to ~/Movies/Scrny";
+"hint_record_location_format" = "Saves to %@";
 "session_label_mirror" = "Mirror";
 "session_label_new_display_res" = "New Display (%@)";
 "session_label_camera_back" = "Back Camera";
@@ -222,6 +223,54 @@
 "err_wireless_invalid_pair" = "Enter both IP:port and the 6-digit pairing code.";
 "err_wireless_connect_failed" = "Failed to connect to wireless device.";
 "err_wireless_pair_failed" = "Failed to pair with wireless device.";
+
+/* Settings */
+"settings_tab_general" = "General";
+"settings_tab_profiles" = "Profiles";
+"settings_tab_tools" = "Tools";
+"settings_section_startup" = "Startup & Scanning";
+"settings_launch_at_login" = "Launch Scrny at Login";
+"settings_polling_interval" = "Device Scan Interval";
+"interval_2s" = "Every 2 seconds";
+"interval_5s" = "Every 5 seconds";
+"interval_10s" = "Every 10 seconds";
+"interval_30s" = "Every 30 seconds";
+"settings_section_recordings" = "Recordings";
+"settings_recordings_folder" = "Save Folder";
+"btn_choose_folder" = "Choose…";
+"btn_reset" = "Reset";
+"settings_section_autolaunch" = "Auto-Launch on Connect";
+"settings_autolaunch_off" = "Off";
+"settings_autolaunch_no_profiles" = "Create a profile to automatically launch it when a device connects.";
+"settings_autolaunch_no_devices" = "Connect a device once for it to appear here.";
+"settings_autolaunch_footer" = "Automatically launches the selected profile whenever that device newly connects while Scrny is running.";
+"settings_profiles_empty" = "No Saved Profiles";
+"settings_profiles_select_hint" = "Select a profile or create a new one";
+"btn_create_profile" = "New Profile";
+"profile_new_default_name" = "New Profile";
+"profile_copy_name_format" = "%@ Copy";
+"help_new_profile" = "New Profile";
+"help_duplicate_profile" = "Duplicate Profile";
+"help_move_up" = "Move Up";
+"help_move_down" = "Move Down";
+"settings_profile_identity" = "Profile";
+"settings_profile_icon" = "Icon";
+"settings_video_source" = "Source";
+"settings_start_app_package" = "Package Name";
+"settings_cli_preview" = "Command Preview";
+"help_copy_command" = "Copy Command";
+"settings_tool_adb" = "ADB (Android Debug Bridge)";
+"settings_tool_scrcpy" = "scrcpy";
+"settings_tool_status" = "Status";
+"settings_tool_detected" = "Detected";
+"settings_tool_detected_version" = "Detected (%@)";
+"settings_tool_not_found" = "Not Found";
+"settings_tool_active_path" = "Active Path";
+"settings_tool_custom_path" = "Custom Path";
+"settings_path_auto_placeholder" = "Auto-detect";
+"btn_browse" = "Browse…";
+"btn_auto" = "Auto";
+"btn_rescan_tools" = "Re-scan Tools";
 
 /* Errors */
 "err_failed_to_run_adb" = "Failed to run adb devices";
