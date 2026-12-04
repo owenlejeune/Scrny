@@ -1,0 +1,141 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*.*.*'
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Release version (e.g. 1.0.0)'
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: macos-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Resolve version
+        id: version
+        run: |
+          if [[ "${{ github.event_name }}" == "workflow_dispatch" ]]; then
+            RAW="${{ inputs.version }}"
+          else
+            RAW="${GITHUB_REF_NAME}"
+          fi
+          CLEAN="${RAW#v}"
+          echo "tag=v${CLEAN}" >> "$GITHUB_OUTPUT"
+          echo "clean=${CLEAN}" >> "$GITHUB_OUTPUT"
+
+      - name: Audit localization keys
+        run: python3 Scripts/audit_localization.py
+
+      - name: Run unit tests
+        run: |
+          xcodebuild test \
+            -project Scrny.xcodeproj \
+            -scheme Scrny \
+            -configuration Debug \
+            -destination 'platform=macOS' \
+            -derivedDataPath build/DerivedDataTest \
+            CODE_SIGNING_ALLOWED=NO \
+            SWIFT_TREAT_WARNINGS_AS_ERRORS=YES
+
+      - name: Import Developer ID certificate (if configured)
+        id: signing
+        env:
+          CERT_BASE64: ${{ secrets.DEVELOPER_ID_CERTIFICATE_BASE64 }}
+          CERT_PASSWORD: ${{ secrets.DEVELOPER_ID_CERTIFICATE_PASSWORD }}
+          SIGNING_IDENTITY: ${{ secrets.DEVELOPER_ID_IDENTITY }}
+        run: |
+          if [[ -n "$CERT_BASE64" && -n "$CERT_PASSWORD" && -n "$SIGNING_IDENTITY" ]]; then
+            KEYCHAIN_PATH="$RUNNER_TEMP/scrny-signing.keychain-db"
+            KEYCHAIN_PASS="$(uuidgen)"
+            echo "$CERT_BASE64" | base64 --decode > "$RUNNER_TEMP/cert.p12"
+            security create-keychain -p "$KEYCHAIN_PASS" "$KEYCHAIN_PATH"
+            security set-keychain-settings -lut 21600 "$KEYCHAIN_PATH"
+            security unlock-keychain -p "$KEYCHAIN_PASS" "$KEYCHAIN_PATH"
+            security import "$RUNNER_TEMP/cert.p12" -P "$CERT_PASSWORD" -A -t cert -f pkcs12 -k "$KEYCHAIN_PATH"
+            security list-keychain -d user -s "$KEYCHAIN_PATH"
+            echo "identity=${SIGNING_IDENTITY}" >> "$GITHUB_OUTPUT"
+            echo "notarize=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "identity=-" >> "$GITHUB_OUTPUT"
+            echo "notarize=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Build and package Universal DMG & ZIP
+        env:
+          SIGN_IDENTITY: ${{ steps.signing.outputs.identity }}
+        run: bash Scripts/package_release.sh "${{ steps.version.outputs.clean }}" "build/release"
+
+      - name: Notarize and staple DMG (if Apple credentials configured)
+        if: steps.signing.outputs.notarize == 'true'
+        env:
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          if [[ -n "$APPLE_ID" && -n "$APPLE_APP_SPECIFIC_PASSWORD" && -n "$APPLE_TEAM_ID" ]]; then
+            DMG="build/release/Scrny-${{ steps.version.outputs.clean }}-universal.dmg"
+            xcrun notarytool submit "$DMG" \
+              --apple-id "$APPLE_ID" \
+              --password "$APPLE_APP_SPECIFIC_PASSWORD" \
+              --team-id "$APPLE_TEAM_ID" \
+              --wait
+            xcrun stapler staple "$DMG"
+            (
+              cd build/release
+              shasum -a 256 "Scrny-${{ steps.version.outputs.clean }}-universal.dmg" "Scrny-${{ steps.version.outputs.clean }}-universal.zip" > SHA256SUMS.txt
+            )
+          fi
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          VERSION="${{ steps.version.outputs.clean }}"
+          TAG="${{ steps.version.outputs.tag }}"
+          NOTARIZED="${{ steps.signing.outputs.notarize }}"
+
+          NOTES_FILE="$RUNNER_TEMP/release_notes.md"
+          cat <<EOF > "$NOTES_FILE"
+          ## Scrny ${VERSION}
+
+          Universal macOS binary (\`arm64\` + \`x86_64\`) requiring **macOS 15.0 (Sequoia)** or newer, plus \`scrcpy\` (3.1+ recommended) and \`adb\`.
+
+          ### Installation
+          1. Install prerequisites via Homebrew (if not already installed):
+             \`\`\`bash
+             brew install scrcpy android-platform-tools
+             \`\`\`
+          2. Download \`Scrny-${VERSION}-universal.dmg\`, open it, and drag **Scrny.app** into **Applications**.
+          EOF
+
+          if [[ "$NOTARIZED" != "true" ]]; then
+            cat <<'EOF' >> "$NOTES_FILE"
+
+          ### First Launch (Ad-Hoc Signed Build)
+          Because this release is ad-hoc signed without an Apple Developer ID certificate, macOS Gatekeeper may warn on first launch. To allow Scrny to open:
+          - **Option A (Terminal):** Run once after moving to `/Applications`:
+            ```bash
+            xattr -dr com.apple.quarantine /Applications/Scrny.app
+            ```
+          - **Option B (System Settings):** Try opening Scrny, then go to **System Settings → Privacy & Security** and click **Open Anyway**.
+          EOF
+          fi
+
+          gh release create "$TAG" \
+            "build/release/Scrny-${VERSION}-universal.dmg" \
+            "build/release/Scrny-${VERSION}-universal.zip" \
+            "build/release/SHA256SUMS.txt" \
+            --title "Scrny ${VERSION}" \
+            --notes-file "$NOTES_FILE" \
+            --generate-notes
