@@ -1,0 +1,58 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-and-test:
+    runs-on: macos-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Show Xcode version
+        run: xcodebuild -version
+
+      - name: Audit localization keys
+        run: python3 Scripts/audit_localization.py
+
+      - name: Run unit tests (Debug)
+        run: |
+          xcodebuild test \
+            -project Scrny.xcodeproj \
+            -scheme Scrny \
+            -configuration Debug \
+            -destination 'platform=macOS' \
+            -derivedDataPath build/DerivedData \
+            CODE_SIGNING_ALLOWED=NO \
+            SWIFT_TREAT_WARNINGS_AS_ERRORS=YES
+
+      - name: Build Universal Release binary
+        run: |
+          xcodebuild build \
+            -project Scrny.xcodeproj \
+            -scheme Scrny \
+            -configuration Release \
+            -destination 'generic/platform=macOS' \
+            -derivedDataPath build/DerivedDataRelease \
+            CODE_SIGNING_ALLOWED=NO \
+            SWIFT_TREAT_WARNINGS_AS_ERRORS=YES
+
+      - name: Verify Universal architectures and minimum macOS version
+        run: |
+          APP="build/DerivedDataRelease/Build/Products/Release/Scrny.app"
+          ARCHS=$(lipo -info "$APP/Contents/MacOS/Scrny")
+          echo "$ARCHS"
+          echo "$ARCHS" | grep -q "arm64"
+          echo "$ARCHS" | grep -q "x86_64"
+          MIN_OS=$(/usr/libexec/PlistBuddy -c "Print :LSMinimumSystemVersion" "$APP/Contents/Info.plist")
+          echo "LSMinimumSystemVersion: $MIN_OS"
+          test "$MIN_OS" = "15.0"

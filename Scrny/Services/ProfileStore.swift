@@ -7,10 +7,12 @@ final class ProfileStore {
     
     var profiles: [LaunchProfile] = []
     
+    private let defaults: UserDefaults
     private let hotkeyManager = GlobalHotkeyManager()
     private var onHotkeyTriggered: ((UUID) -> Void)?
     
-    init() {
+    init(defaults: UserDefaults = .standard) {
+        self.defaults = defaults
         load()
     }
     
@@ -95,12 +97,12 @@ final class ProfileStore {
     
     private func persist() {
         guard let data = try? JSONEncoder().encode(profiles) else { return }
-        UserDefaults.standard.set(data, forKey: Self.defaultsKey)
+        defaults.set(data, forKey: Self.defaultsKey)
         syncHotkeys()
     }
     
     private func load() {
-        guard let data = UserDefaults.standard.data(forKey: Self.defaultsKey),
+        guard let data = defaults.data(forKey: Self.defaultsKey),
               let decoded = try? JSONDecoder().decode([LaunchProfile].self, from: data) else {
             return
         }

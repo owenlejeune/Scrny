@@ -4,6 +4,7 @@ import Observation
 @Observable
 final class DeviceOptions {
     private let deviceId: String?
+    private let defaults: UserDefaults
     private var saveWorkItem: DispatchWorkItem?
     private var isLoading = false
     
@@ -26,8 +27,9 @@ final class DeviceOptions {
         config.hasCustomOptions
     }
     
-    init(deviceId: String? = nil) {
+    init(deviceId: String? = nil, defaults: UserDefaults = .standard) {
         self.deviceId = deviceId
+        self.defaults = defaults
         self.config = LaunchConfiguration()
         if let deviceId {
             load(for: deviceId)
@@ -61,14 +63,13 @@ final class DeviceOptions {
     
     private func saveNow() {
         guard let deviceId, let data = try? JSONEncoder().encode(config) else { return }
-        UserDefaults.standard.set(data, forKey: Self.storageKey(for: deviceId))
+        defaults.set(data, forKey: Self.storageKey(for: deviceId))
     }
     
     private func load(for deviceId: String) {
         isLoading = true
         defer { isLoading = false }
         
-        let defaults = UserDefaults.standard
         let jsonKey = Self.storageKey(for: deviceId)
         if let data = defaults.data(forKey: jsonKey),
            let decoded = try? JSONDecoder().decode(LaunchConfiguration.self, from: data) {
