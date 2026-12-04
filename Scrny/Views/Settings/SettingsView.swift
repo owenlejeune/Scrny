@@ -644,6 +644,11 @@ private struct ToolsSettingsTab: View {
                 detectedVersion: monitor.scrcpyVersion,
                 customPath: $settings.customScrcpyPath,
                 placeholder: "settings_path_auto_placeholder",
+                versionWarning: scrcpyVersionWarning,
+                footerText: String(
+                    format: NSLocalizedString("settings_tool_scrcpy_recommended_footer", comment: ""),
+                    ScrcpyParser.minimumRecommendedVersion
+                ),
                 onBrowse: {
                     if let path = FilePicker.chooseExecutable(initialPath: monitor.scrcpyPath) {
                         settings.customScrcpyPath = path
@@ -671,6 +676,19 @@ private struct ToolsSettingsTab: View {
         }
         .formStyle(.grouped)
     }
+    
+    private var scrcpyVersionWarning: String? {
+        guard monitor.scrcpyPath != nil,
+              let version = monitor.scrcpyVersion,
+              !ScrcpyParser.isVersion(version, atLeast: ScrcpyParser.minimumRecommendedVersion) else {
+            return nil
+        }
+        return String(
+            format: NSLocalizedString("settings_tool_scrcpy_outdated", comment: ""),
+            version,
+            ScrcpyParser.minimumRecommendedVersion
+        )
+    }
 }
 
 private struct ToolBinarySection: View {
@@ -679,14 +697,16 @@ private struct ToolBinarySection: View {
     let detectedVersion: String?
     @Binding var customPath: String
     let placeholder: LocalizedStringKey
+    var versionWarning: String? = nil
+    var footerText: String? = nil
     let onBrowse: () -> Void
     
     var body: some View {
-        Section(sectionTitle) {
+        Section {
             LabeledContent("settings_tool_status") {
                 HStack(spacing: 6) {
                     Circle()
-                        .fill(detectedPath != nil ? Color.green : Color.orange)
+                        .fill(statusColor)
                         .frame(width: 7, height: 7)
                     
                     if let detectedVersion, detectedPath != nil {
@@ -700,6 +720,13 @@ private struct ToolBinarySection: View {
                             .foregroundStyle(.orange)
                     }
                 }
+            }
+            
+            if let versionWarning {
+                Label(versionWarning, systemImage: "exclamationmark.triangle.fill")
+                    .font(.system(size: 11.5))
+                    .foregroundStyle(.orange)
+                    .fixedSize(horizontal: false, vertical: true)
             }
             
             if let detectedPath {
@@ -728,6 +755,19 @@ private struct ToolBinarySection: View {
                     }
                 }
             }
+        } header: {
+            Text(sectionTitle)
+        } footer: {
+            if let footerText {
+                Text(footerText)
+                    .font(.system(size: 11))
+                    .foregroundStyle(.secondary)
+            }
         }
+    }
+    
+    private var statusColor: Color {
+        guard detectedPath != nil else { return .orange }
+        return versionWarning == nil ? .green : .orange
     }
 }

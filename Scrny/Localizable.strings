@@ -323,6 +323,8 @@
 "settings_tool_not_found" = "Not Found";
 "settings_tool_active_path" = "Active Path";
 "settings_tool_custom_path" = "Custom Path";
+"settings_tool_scrcpy_outdated" = "scrcpy %@ is older than the recommended %@+. Some options such as virtual displays, app launching, or HID controls may fail.";
+"settings_tool_scrcpy_recommended_footer" = "scrcpy %@+ is recommended for full feature support (virtual displays, app launching, audio duplication, and HID controls).";
 "settings_path_auto_placeholder" = "Auto-detect";
 "btn_browse" = "Browse…";
 "btn_auto" = "Auto";

@@ -148,6 +148,8 @@ enum ScrcpyParser {
         return displays
     }
     
+    nonisolated static let minimumRecommendedVersion = "3.1"
+    
     nonisolated static func parseVersion(_ output: String) -> String? {
         guard let firstLine = output.components(separatedBy: .newlines).first?.trimmingCharacters(in: .whitespacesAndNewlines) else {
             return nil
@@ -157,6 +159,31 @@ enum ScrcpyParser {
             return tokens[1]
         }
         return firstLine
+    }
+    
+    nonisolated static func isVersion(_ version: String, atLeast minimum: String) -> Bool {
+        let lhs = parseVersionComponents(version)
+        let rhs = parseVersionComponents(minimum)
+        guard !lhs.isEmpty, !rhs.isEmpty else { return true }
+        let count = max(lhs.count, rhs.count)
+        for index in 0..<count {
+            let a = index < lhs.count ? lhs[index] : 0
+            let b = index < rhs.count ? rhs[index] : 0
+            if a != b { return a > b }
+        }
+        return true
+    }
+    
+    private nonisolated static func parseVersionComponents(_ version: String) -> [Int] {
+        let trimmed = version.trimmingCharacters(in: .whitespacesAndNewlines)
+        let normalized = trimmed.hasPrefix("v") || trimmed.hasPrefix("V") ? String(trimmed.dropFirst()) : trimmed
+        var parts: [Int] = []
+        for segment in normalized.split(separator: ".") {
+            let digits = segment.prefix(while: { $0.isNumber })
+            guard let number = Int(digits) else { break }
+            parts.append(number)
+        }
+        return parts
     }
     
     nonisolated static func extractErrorSummary(from output: String, exitCode: Int32) -> String {
