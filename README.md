@@ -64,6 +64,17 @@ brew install scrcpy android-platform-tools
 
 ## Installation
 
+### Install via Homebrew
+
+Scrny is not in the default Homebrew Cask repository, so tap this repository first (Homebrew will also install `scrcpy` and `android-platform-tools` automatically):
+
+```bash
+brew tap owenlejeune/scrny https://github.com/owenlejeune/Scrny
+brew install --cask --no-quarantine scrny
+```
+
+> **Note:** `--no-quarantine` avoids the first-launch Gatekeeper prompt for ad-hoc signed releases. If you omit it, clear quarantine once with `xattr -dr com.apple.quarantine /Applications/Scrny.app` or via **System Settings → Privacy & Security → Open Anyway**.
+
 ### Download from GitHub Releases
 
 1. Download the latest `Scrny-<version>-universal.dmg` from [GitHub Releases](https://github.com/owenlejeune/Scrny/releases).
