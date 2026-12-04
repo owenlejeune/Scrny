@@ -1,4 +1,5 @@
 import SwiftUI
+import AppKit
 
 struct PopoverDivider: View {
     var body: some View {
@@ -118,5 +119,119 @@ struct CircularIconButton: View {
             return Color.accentColor.opacity(0.12)
         }
         return Color.clear
+    }
+}
+
+struct ActionBannerView: View {
+    let banner: ActionBanner
+    let onReveal: (URL) -> Void
+    let onDismiss: () -> Void
+    
+    @State private var isHoveringAction = false
+    @State private var didCopyLog = false
+    
+    private var tintColor: Color {
+        if banner.isError {
+            return .orange
+        }
+        return banner.revealURL != nil ? .accentColor : .green
+    }
+    
+    var body: some View {
+        HStack(spacing: 8) {
+            Image(systemName: banner.icon)
+                .font(.system(size: 13))
+                .foregroundStyle(tintColor)
+                .frame(width: 22, height: 22)
+            
+            VStack(alignment: .leading, spacing: 1) {
+                Text(banner.title)
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(.primary)
+                    .fixedSize(horizontal: false, vertical: true)
+                
+                if let subtitle = banner.subtitle {
+                    Text(subtitle)
+                        .font(.system(size: 10.5))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(3)
+                        .truncationMode(.tail)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            
+            Spacer(minLength: 4)
+            
+            if let url = banner.revealURL {
+                Button(action: { onReveal(url) }) {
+                    Text("btn_reveal_in_finder")
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundStyle(.primary)
+                        .padding(.horizontal, 7)
+                        .padding(.vertical, 3)
+                        .background(
+                            Capsule()
+                                .fill(Color.primary.opacity(isHoveringAction ? 0.14 : 0.08))
+                        )
+                }
+                .buttonStyle(.plain)
+                .onHover { hovering in
+                    isHoveringAction = hovering
+                }
+            } else if let logText = banner.copyLogText {
+                Button(action: {
+                    NSPasteboard.general.clearContents()
+                    NSPasteboard.general.setString(logText, forType: .string)
+                    withAnimation(.easeInOut(duration: 0.12)) {
+                        didCopyLog = true
+                    }
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
+                        withAnimation(.easeInOut(duration: 0.15)) {
+                            didCopyLog = false
+                        }
+                    }
+                }) {
+                    HStack(spacing: 3) {
+                        if didCopyLog {
+                            Image(systemName: "checkmark")
+                                .font(.system(size: 9.5, weight: .semibold))
+                        }
+                        Text(didCopyLog ? LocalizedStringKey("btn_copied") : LocalizedStringKey("btn_copy_log"))
+                    }
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(.primary)
+                    .padding(.horizontal, 7)
+                    .padding(.vertical, 3)
+                    .background(
+                        Capsule()
+                            .fill(Color.primary.opacity(isHoveringAction ? 0.14 : 0.08))
+                    )
+                }
+                .buttonStyle(.plain)
+                .onHover { hovering in
+                    isHoveringAction = hovering
+                }
+                .help(Text("help_copy_log"))
+            }
+            
+            CircularIconButton(
+                systemImage: "xmark",
+                size: 20,
+                iconSize: 9.5,
+                tint: .secondary,
+                action: onDismiss
+            )
+            .help(Text("btn_dismiss"))
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 7)
+        .background(
+            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                .fill(tintColor.opacity(0.08))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                .strokeBorder(tintColor.opacity(0.2), lineWidth: 0.5)
+        )
     }
 }

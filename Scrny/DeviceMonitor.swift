@@ -8,13 +8,45 @@ struct ActionBanner: Equatable {
     let subtitle: String?
     let isError: Bool
     let revealURL: URL?
+    let copyLogText: String?
     
-    init(icon: String, title: String, subtitle: String? = nil, isError: Bool = false, revealURL: URL? = nil) {
+    init(
+        icon: String,
+        title: String,
+        subtitle: String? = nil,
+        isError: Bool = false,
+        revealURL: URL? = nil,
+        copyLogText: String? = nil
+    ) {
         self.icon = icon
         self.title = title
         self.subtitle = subtitle
         self.isError = isError
         self.revealURL = revealURL
+        self.copyLogText = copyLogText
+    }
+}
+
+private final class SessionLogBuffer: @unchecked Sendable {
+    private let lock = NSLock()
+    private var data = Data()
+    private let maxBytes = 16_384
+    
+    func append(_ chunk: Data) {
+        guard !chunk.isEmpty else { return }
+        lock.lock()
+        data.append(chunk)
+        if data.count > maxBytes {
+            data.removeFirst(data.count - maxBytes)
+        }
+        lock.unlock()
+    }
+    
+    func text() -> String {
+        lock.lock()
+        let snapshot = data
+        lock.unlock()
+        return String(data: snapshot, encoding: .utf8) ?? ""
     }
 }
 
@@ -43,6 +75,7 @@ class DeviceMonitor: ObservableObject {
     @Published var actionBanner: ActionBanner? = nil
     var deviceOptions: [String: DeviceOptions] = [:]
     private var runningProcesses: [UUID: Process] = [:]
+    private var userStoppedSessionIDs: Set<UUID> = []
     
     private static let profilesDefaultsKey = "scrny_launch_profiles"
     private static let wirelessEndpointsDefaultsKey = "scrny_recent_wireless_endpoints"
@@ -224,6 +257,23 @@ class DeviceMonitor: ObservableObject {
         process.arguments = args
         process.environment = scrcpyEnvironment()
         
+        let outputPipe = Pipe()
+        let logBuffer = SessionLogBuffer()
+        process.standardOutput = outputPipe
+        process.standardError = outputPipe
+        
+        let readHandle = outputPipe.fileHandleForReading
+        readHandle.readabilityHandler = { handle in
+            let chunk = handle.availableData
+            if chunk.isEmpty {
+                handle.readabilityHandler = nil
+            } else {
+                logBuffer.append(chunk)
+            }
+        }
+        
+        let commandSummary = ([scrcpyPath] + args).joined(separator: " ")
+        
         let session = ScrcpySession(
             deviceID: device.id,
             deviceName: resolvedName,
@@ -232,12 +282,36 @@ class DeviceMonitor: ObservableObject {
         )
         let sessionID = session.id
         
-        process.terminationHandler = { [weak self] _ in
+        process.terminationHandler = { [weak self] terminatedProcess in
+            readHandle.readabilityHandler = nil
+            let trailing = readHandle.readDataToEndOfFile()
+            logBuffer.append(trailing)
+            try? readHandle.close()
+            
+            let exitCode = terminatedProcess.terminationStatus
+            let rawLog = logBuffer.text().trimmingCharacters(in: .whitespacesAndNewlines)
+            
             DispatchQueue.main.async {
-                self?.runningProcesses.removeValue(forKey: sessionID)
-                self?.activeSessions.removeAll { $0.id == sessionID }
-                if let recordingURL, FileManager.default.fileExists(atPath: recordingURL.path) {
-                    self?.actionBanner = ActionBanner(
+                guard let self = self else { return }
+                self.runningProcesses.removeValue(forKey: sessionID)
+                self.activeSessions.removeAll { $0.id == sessionID }
+                let wasUserStopped = self.userStoppedSessionIDs.remove(sessionID) != nil
+                
+                if !wasUserStopped && exitCode != 0 {
+                    let reason = self.extractScrcpyErrorSummary(from: rawLog, exitCode: exitCode)
+                    let fullLog = self.buildDiagnosticLog(command: commandSummary, exitCode: exitCode, output: rawLog)
+                    let title = exitCode == 2
+                        ? String(format: NSLocalizedString("err_session_disconnected_title", comment: ""), resolvedName)
+                        : String(format: NSLocalizedString("err_session_failed_title", comment: ""), resolvedName)
+                    self.actionBanner = ActionBanner(
+                        icon: "exclamationmark.triangle.fill",
+                        title: title,
+                        subtitle: reason,
+                        isError: true,
+                        copyLogText: fullLog
+                    )
+                } else if let recordingURL, FileManager.default.fileExists(atPath: recordingURL.path) {
+                    self.actionBanner = ActionBanner(
                         icon: "film.fill",
                         title: NSLocalizedString("status_recording_saved", comment: ""),
                         subtitle: recordingURL.lastPathComponent,
@@ -253,7 +327,16 @@ class DeviceMonitor: ObservableObject {
             runningProcesses[sessionID] = process
             activeSessions.append(session)
         } catch {
-            print("Failed to launch scrcpy: \(error)")
+            readHandle.readabilityHandler = nil
+            try? readHandle.close()
+            let fullLog = buildDiagnosticLog(command: commandSummary, exitCode: -1, output: error.localizedDescription)
+            actionBanner = ActionBanner(
+                icon: "exclamationmark.triangle.fill",
+                title: String(format: NSLocalizedString("err_session_failed_title", comment: ""), resolvedName),
+                subtitle: error.localizedDescription,
+                isError: true,
+                copyLogText: fullLog
+            )
         }
     }
     
@@ -263,6 +346,7 @@ class DeviceMonitor: ObservableObject {
     
     func stopSession(_ sessionID: UUID) {
         if let process = runningProcesses[sessionID] {
+            userStoppedSessionIDs.insert(sessionID)
             process.terminate()
         }
     }
@@ -274,14 +358,55 @@ class DeviceMonitor: ObservableObject {
     func stopAllSessions(for deviceID: String) {
         let matchingIDs = activeSessions.filter { $0.deviceID == deviceID }.map(\.id)
         for id in matchingIDs {
-            runningProcesses[id]?.terminate()
+            if let process = runningProcesses[id] {
+                userStoppedSessionIDs.insert(id)
+                process.terminate()
+            }
         }
     }
     
     func stopAllSessions() {
-        for process in runningProcesses.values {
+        for (id, process) in runningProcesses {
+            userStoppedSessionIDs.insert(id)
             process.terminate()
         }
+    }
+    
+    private func extractScrcpyErrorSummary(from output: String, exitCode: Int32) -> String {
+        let lines = output
+            .components(separatedBy: .newlines)
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
+        
+        if let errorLine = lines.last(where: { $0.contains("ERROR:") }) {
+            if let range = errorLine.range(of: "ERROR:") {
+                let message = String(errorLine[range.upperBound...]).trimmingCharacters(in: .whitespacesAndNewlines)
+                if !message.isEmpty {
+                    return message
+                }
+            }
+            return errorLine
+        }
+        
+        if let lastLine = lines.last {
+            return lastLine
+        }
+        
+        if exitCode == 2 {
+            return NSLocalizedString("err_session_disconnected_detail", comment: "")
+        }
+        return String(format: NSLocalizedString("err_session_exit_code", comment: ""), exitCode)
+    }
+    
+    private func buildDiagnosticLog(command: String, exitCode: Int32, output: String) -> String {
+        var sections = [
+            "Command: \(command)",
+            "Exit code: \(exitCode)"
+        ]
+        if !output.isEmpty {
+            sections.append("\n\(output)")
+        }
+        return sections.joined(separator: "\n")
     }
     
     func dismissActionBanner() {

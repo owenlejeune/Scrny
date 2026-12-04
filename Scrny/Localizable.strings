@@ -13,6 +13,9 @@
 "btn_cancel" = "Cancel";
 "btn_dismiss" = "Dismiss";
 "btn_reveal_in_finder" = "Reveal";
+"btn_copy_log" = "Copy Log";
+"btn_copied" = "Copied";
+"help_copy_log" = "Copy full scrcpy diagnostic log to clipboard";
 "btn_save_profile" = "Save Profile";
 "btn_launch_session" = "Launch";
 "btn_new_session" = "New Session";
@@ -296,3 +299,7 @@
 "err_apk_install_failed" = "Failed to install APK";
 "err_file_push_failed" = "Failed to send file";
 "err_file_transfer_failed" = "File Transfer Failed";
+"err_session_failed_title" = "%@ Failed";
+"err_session_disconnected_title" = "%@ Disconnected";
+"err_session_disconnected_detail" = "Device disconnected while mirroring.";
+"err_session_exit_code" = "scrcpy exited with code %d.";

@@ -1,4 +1,5 @@
 import SwiftUI
+import AppKit
 
 struct DeviceOptionsView: View {
     @ObservedObject var monitor: DeviceMonitor
@@ -188,6 +189,25 @@ struct DeviceOptionsView: View {
             }
             
             PopoverDivider()
+            
+            if let banner = monitor.actionBanner, banner.isError {
+                ActionBannerView(
+                    banner: banner,
+                    onReveal: { url in
+                        NSWorkspace.shared.activateFileViewerSelecting([url])
+                        monitor.dismissActionBanner()
+                    },
+                    onDismiss: {
+                        withAnimation(.easeInOut(duration: 0.15)) {
+                            monitor.dismissActionBanner()
+                        }
+                    }
+                )
+                .padding(.horizontal, 10)
+                .padding(.vertical, 8)
+                
+                PopoverDivider()
+            }
             
             ScrollView(.vertical) {
                 optionsBodyContent
