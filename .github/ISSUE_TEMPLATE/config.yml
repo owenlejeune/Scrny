@@ -1,0 +1,5 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Upstream scrcpy issues
+    url: https://github.com/Genymobile/scrcpy/issues
+    about: Report bugs in scrcpy itself directly to the upstream Genymobile/scrcpy repository.
