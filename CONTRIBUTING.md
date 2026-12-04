@@ -28,6 +28,15 @@ Thanks for your interest in contributing to Scrny!
 - `Scrny/Services/` — Process execution, pure output parsers, `ADBService`, `ScrcpyService`, `ProfileStore`, `AppSettings`, `DeviceMonitor`, `GlobalHotkeyManager`, `ScrnyAppIntents`, `SystemUtilities`
 - `Scrny/Views/` — SwiftUI views grouped into `Components/`, `Options/`, `Popover/`, and `Settings/`
 - `Scrny/Localizable.strings` — Localized user-facing strings
+- `ScrnyTests/` — Swift Testing unit test suites (`ParserTests`, `LaunchConfigurationTests`, `PersistenceTests`)
+- `Scripts/` — Localization audit (`audit_localization.py`) and release packaging (`package_release.sh`)
+
+## Running Tests & Audits
+
+```bash
+python3 Scripts/audit_localization.py
+xcodebuild test -project Scrny.xcodeproj -scheme Scrny -configuration Debug -destination 'platform=macOS' CODE_SIGNING_ALLOWED=NO SWIFT_TREAT_WARNINGS_AS_ERRORS=YES
+```
 
 ## Code Guidelines
 
