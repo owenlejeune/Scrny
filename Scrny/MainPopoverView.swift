@@ -131,6 +131,25 @@ struct MainPopoverView: View {
                 PopoverDivider()
             }
             
+            if let recordingURL = monitor.lastRecordingURL {
+                RecordingSavedBanner(
+                    url: recordingURL,
+                    onReveal: {
+                        NSWorkspace.shared.activateFileViewerSelecting([recordingURL])
+                        monitor.dismissLastRecording()
+                    },
+                    onDismiss: {
+                        withAnimation(.easeInOut(duration: 0.15)) {
+                            monitor.dismissLastRecording()
+                        }
+                    }
+                )
+                .padding(.horizontal, 10)
+                .padding(.vertical, 8)
+                
+                PopoverDivider()
+            }
+            
             if totalContentRows > 7 {
                 ScrollView(.vertical) {
                     mainSectionsContent
@@ -279,6 +298,72 @@ struct MainPopoverView: View {
     }
 }
 
+private struct RecordingSavedBanner: View {
+    let url: URL
+    let onReveal: () -> Void
+    let onDismiss: () -> Void
+    
+    @State private var isHoveringReveal = false
+    
+    var body: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "film.fill")
+                .font(.system(size: 13))
+                .foregroundStyle(Color.accentColor)
+                .frame(width: 22, height: 22)
+            
+            VStack(alignment: .leading, spacing: 1) {
+                Text("status_recording_saved")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(.primary)
+                
+                Text(url.lastPathComponent)
+                    .font(.system(size: 10.5))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+            }
+            
+            Spacer(minLength: 4)
+            
+            Button(action: onReveal) {
+                Text("btn_reveal_in_finder")
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(.primary)
+                    .padding(.horizontal, 7)
+                    .padding(.vertical, 3)
+                    .background(
+                        Capsule()
+                            .fill(Color.primary.opacity(isHoveringReveal ? 0.14 : 0.08))
+                    )
+            }
+            .buttonStyle(.plain)
+            .onHover { hovering in
+                isHoveringReveal = hovering
+            }
+            
+            CircularIconButton(
+                systemImage: "xmark",
+                size: 20,
+                iconSize: 9.5,
+                tint: .secondary,
+                action: onDismiss
+            )
+            .help(Text("btn_dismiss"))
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 7)
+        .background(
+            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                .fill(Color.accentColor.opacity(0.08))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                .strokeBorder(Color.accentColor.opacity(0.18), lineWidth: 0.5)
+        )
+    }
+}
+
 private struct ActiveSessionRow: View {
     let session: ScrcpySession
     let onStop: () -> Void
@@ -288,10 +373,17 @@ private struct ActiveSessionRow: View {
     
     var body: some View {
         HStack(spacing: 8) {
-            Circle()
-                .fill(Color.green)
-                .frame(width: 7, height: 7)
-                .padding(.leading, 4)
+            if session.recordingURL != nil {
+                Image(systemName: "record.circle.fill")
+                    .font(.system(size: 10))
+                    .foregroundStyle(.red)
+                    .padding(.leading, 2)
+            } else {
+                Circle()
+                    .fill(Color.green)
+                    .frame(width: 7, height: 7)
+                    .padding(.leading, 4)
+            }
             
             VStack(alignment: .leading, spacing: 1) {
                 Text(session.deviceName)

@@ -7,6 +7,8 @@
 "btn_stop_all_sessions" = "Stop All Sessions";
 "btn_save" = "Save";
 "btn_cancel" = "Cancel";
+"btn_dismiss" = "Dismiss";
+"btn_reveal_in_finder" = "Reveal";
 "btn_save_profile" = "Save Profile";
 "btn_launch_session" = "Launch";
 "btn_new_session" = "New Session";
@@ -33,6 +35,14 @@
 "help_no_vd_destroy_content" = "Move running apps to the main display instead of closing them when the virtual display closes";
 "help_ime_policy" = "Control where Android's on-screen keyboard appears";
 "help_start_app_force_stop" = "Force-stop the app before launching so it opens cleanly on the new display";
+"help_camera_facing" = "Select which device camera to mirror (Android 12+)";
+"help_camera_torch" = "Turn on the device camera flash/torch while mirroring";
+"help_target_display" = "Choose an existing display on the device to mirror";
+"help_record_session" = "Record video and audio from this session to ~/Movies/Scrny";
+"help_orientation" = "Lock or flip the captured video orientation";
+"help_hid_keyboard" = "Simulate a physical USB HID keyboard for native layout and shortcut support";
+"help_hid_mouse" = "Simulate a physical USB HID mouse (captures pointer; press Option or Command to release)";
+"help_hid_gamepad" = "Forward Mac game controllers as physical HID gamepads";
 "help_max_fps" = "Limit screen capture frame rate";
 "help_max_size" = "Cap maximum video width/height for lower latency";
 "help_video_bitrate" = "Target video encoding bitrate (default is 8 Mbps)";
@@ -72,8 +82,13 @@
 "status_no_apps_found" = "No apps found";
 "status_no_matching_apps" = "No matching apps";
 "status_custom_package_hint" = "Type a package name (e.g. com.brave.browser) to use it directly.";
+"status_recording_saved" = "Recording Saved";
+"hint_record_location" = "Saves to ~/Movies/Scrny";
 "session_label_mirror" = "Mirror";
 "session_label_new_display_res" = "New Display (%@)";
+"session_label_camera_back" = "Back Camera";
+"session_label_camera_front" = "Front Camera";
+"session_label_camera_external" = "External Camera";
 "profile_default_summary" = "Default settings";
 "profile_summary_more" = "+%d";
 "profile_name_placeholder" = "Profile name";
@@ -92,6 +107,18 @@
 "section_advanced" = "Advanced";
 
 /* Options */
+"video_source_display" = "Display";
+"video_source_camera" = "Camera";
+"label_camera_facing" = "Camera";
+"camera_facing_back" = "Back";
+"camera_facing_front" = "Front";
+"camera_facing_external" = "External";
+"opt_camera_torch" = "Camera Torch";
+"label_target_display" = "Display";
+"display_id_format" = "Display %@";
+"display_id_details_format" = "Display %@ %@";
+"opt_record_session" = "Record Session";
+"label_record_format" = "Format";
 "opt_always_on_top" = "Always on Top";
 "opt_fullscreen" = "Fullscreen";
 "opt_window_borderless" = "Borderless Window";
@@ -106,6 +133,9 @@
 "opt_no_vd_destroy_content" = "Keep Apps on Close";
 "opt_start_app" = "Start App";
 "opt_start_app_force_stop" = "Force-Stop Before Launch";
+"opt_hid_keyboard" = "HID Keyboard";
+"opt_hid_mouse" = "HID Mouse";
+"opt_hid_gamepad" = "HID Gamepad";
 "opt_show_touches" = "Show Touches";
 "opt_no_clipboard_autosync" = "Disable Clipboard Sync";
 "opt_auto" = "Auto";
@@ -115,6 +145,13 @@
 "audio_mode_duplicate" = "Play on Both";
 "audio_mode_device" = "Device Only";
 "audio_mode_mic" = "Microphone";
+"label_orientation" = "Orientation";
+"orientation_lock_current" = "Lock Current";
+"orientation_lock_0" = "Lock 0°";
+"orientation_lock_90" = "Lock 90°";
+"orientation_lock_180" = "Lock 180°";
+"orientation_lock_270" = "Lock 270°";
+"orientation_flip_horizontal" = "Flip Horizontal";
 "label_resolution" = "Resolution";
 "label_dpi" = "Density";
 "label_ime_policy" = "Soft Keyboard";
@@ -143,6 +180,7 @@
 /* Context Menu & Actions */
 "ctx_mirror_device" = "Mirror Device";
 "ctx_launch_another" = "Launch New Session";
+"ctx_record_session" = "Record Session";
 "ctx_launch_profile" = "Launch Profile";
 "ctx_launch_profile_now" = "Launch Profile";
 "ctx_launch_on" = "Launch On";

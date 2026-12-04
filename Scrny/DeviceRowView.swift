@@ -144,6 +144,14 @@ struct DeviceRowView: View {
                     )
                 }
                 
+                Button(action: {
+                    var config = options.configuration
+                    config.recordSession = true
+                    monitor.launchScrcpy(for: device, configuration: config)
+                }) {
+                    Label("ctx_record_session", systemImage: "record.circle")
+                }
+                
                 if !monitor.profiles.isEmpty {
                     Menu("ctx_launch_profile") {
                         ForEach(monitor.profiles) { profile in

@@ -24,6 +24,14 @@ struct DeviceOptionsView: View {
         monitor.sessions(for: device.id)
     }
     
+    private var deviceDisplays: [DeviceDisplay] {
+        monitor.displaysByDevice[device.id] ?? []
+    }
+    
+    private var isCameraMode: Bool {
+        options.videoSource == "camera"
+    }
+    
     private var canLaunch: Bool {
         device.isAvailable && monitor.scrcpyPath != nil
     }
@@ -55,6 +63,9 @@ struct DeviceOptionsView: View {
             }
         }
         .clipped()
+        .onAppear {
+            monitor.fetchDisplays(for: device)
+        }
     }
     
     private var optionsMainView: some View {
@@ -229,6 +240,41 @@ struct DeviceOptionsView: View {
             VStack(spacing: 0) {
                 SectionHeader(title: "section_display_window")
                 
+                Picker("", selection: $options.videoSource.animation(.easeInOut(duration: 0.16))) {
+                    Text("video_source_display").tag("display")
+                    Text("video_source_camera").tag("camera")
+                }
+                .labelsHidden()
+                .pickerStyle(.segmented)
+                .controlSize(.small)
+                .padding(.horizontal, 14)
+                .padding(.top, 2)
+                .padding(.bottom, 6)
+                
+                if isCameraMode {
+                    VStack(spacing: 0) {
+                        OptionPickerRow(
+                            title: "label_camera_facing",
+                            systemImage: "camera",
+                            helpKey: "help_camera_facing",
+                            selection: $options.cameraFacing
+                        ) {
+                            Text("camera_facing_back").tag("back")
+                            Text("camera_facing_front").tag("front")
+                            Text("camera_facing_external").tag("external")
+                        }
+                        
+                        OptionToggleRow(
+                            title: "opt_camera_torch",
+                            systemImage: "flashlight.on.fill",
+                            isOn: $options.cameraTorch
+                        )
+                        .help(Text("help_camera_torch"))
+                    }
+                    .clipped()
+                    .transition(.opacity)
+                }
+                
                 OptionToggleRow(
                     title: "opt_always_on_top",
                     systemImage: "pin",
@@ -249,28 +295,24 @@ struct DeviceOptionsView: View {
                 .help(Text("help_window_borderless"))
                 
                 OptionToggleRow(
-                    title: "opt_new_display",
-                    systemImage: "rectangle.badge.plus",
-                    isOn: $options.newDisplay.animation(.easeInOut(duration: 0.16))
+                    title: "opt_record_session",
+                    systemImage: "record.circle",
+                    isOn: $options.recordSession.animation(.easeInOut(duration: 0.16))
                 )
+                .help(Text("help_record_session"))
                 
-                if options.newDisplay {
-                    VStack(spacing: 6) {
+                if options.recordSession {
+                    VStack(alignment: .leading, spacing: 4) {
                         HStack(spacing: 8) {
-                            Text("label_resolution")
+                            Text("label_record_format")
                                 .font(.system(size: 12))
                                 .foregroundStyle(.secondary)
                             
                             Spacer()
                             
-                            Picker("", selection: $options.newDisplayResolutionType.animation(.easeInOut(duration: 0.15))) {
-                                Text("res_default").tag("default")
-                                Text(verbatim: "2560 × 1440").tag("2560x1440")
-                                Text(verbatim: "1920 × 1080").tag("1920x1080")
-                                Text(verbatim: "1080 × 1920").tag("1080x1920")
-                                Text(verbatim: "1280 × 720").tag("1280x720")
-                                Text(verbatim: "720 × 1280").tag("720x1280")
-                                Text("res_custom").tag("custom")
+                            Picker("", selection: $options.recordFormat) {
+                                Text(verbatim: "MP4").tag("mp4")
+                                Text(verbatim: "MKV").tag("mkv")
                             }
                             .labelsHidden()
                             .pickerStyle(.menu)
@@ -278,107 +320,9 @@ struct DeviceOptionsView: View {
                             .fixedSize()
                         }
                         
-                        if options.newDisplayResolutionType == "custom" {
-                            HStack(spacing: 6) {
-                                Spacer()
-                                
-                                TextField("lbl_width", text: $options.newDisplayCustomWidth)
-                                    .textFieldStyle(.roundedBorder)
-                                    .controlSize(.small)
-                                    .monospacedDigit()
-                                    .multilineTextAlignment(.trailing)
-                                    .frame(width: 68)
-                                
-                                Text(verbatim: "×")
-                                    .font(.system(size: 11, weight: .medium))
-                                    .foregroundStyle(.secondary)
-                                
-                                TextField("lbl_height", text: $options.newDisplayCustomHeight)
-                                    .textFieldStyle(.roundedBorder)
-                                    .controlSize(.small)
-                                    .monospacedDigit()
-                                    .multilineTextAlignment(.trailing)
-                                    .frame(width: 68)
-                            }
-                            .transition(.opacity)
-                        }
-                        
-                        HStack(spacing: 8) {
-                            Text("label_dpi")
-                                .font(.system(size: 12))
-                                .foregroundStyle(.secondary)
-                            
-                            Spacer()
-                            
-                            Picker("", selection: $options.newDisplayDpiType.animation(.easeInOut(duration: 0.15))) {
-                                Text("res_default").tag("default")
-                                Text(verbatim: "160 dpi").tag("160")
-                                Text(verbatim: "240 dpi").tag("240")
-                                Text(verbatim: "320 dpi").tag("320")
-                                Text(verbatim: "420 dpi").tag("420")
-                                Text("res_custom").tag("custom")
-                            }
-                            .labelsHidden()
-                            .pickerStyle(.menu)
-                            .controlSize(.small)
-                            .fixedSize()
-                        }
-                        
-                        if options.newDisplayDpiType == "custom" {
-                            HStack(spacing: 6) {
-                                Spacer()
-                                
-                                TextField("lbl_dpi", text: $options.newDisplayCustomDpi)
-                                    .textFieldStyle(.roundedBorder)
-                                    .controlSize(.small)
-                                    .monospacedDigit()
-                                    .multilineTextAlignment(.trailing)
-                                    .frame(width: 72)
-                                
-                                Text(verbatim: "dpi")
-                                    .font(.system(size: 11, weight: .medium))
-                                    .foregroundStyle(.secondary)
-                            }
-                            .transition(.opacity)
-                        }
-                        
-                        HStack(spacing: 8) {
-                            Text("label_ime_policy")
-                                .font(.system(size: 12))
-                                .foregroundStyle(.secondary)
-                            
-                            Spacer()
-                            
-                            Picker("", selection: $options.displayIMEPolicy) {
-                                Text("res_default").tag("default")
-                                Text("ime_policy_hide").tag("hide")
-                                Text("ime_policy_local").tag("local")
-                                Text("ime_policy_fallback").tag("fallback")
-                            }
-                            .labelsHidden()
-                            .pickerStyle(.menu)
-                            .controlSize(.small)
-                            .fixedSize()
-                        }
-                        .help(Text("help_ime_policy"))
-                        
-                        SubOptionToggleRow(
-                            title: "opt_flex_display",
-                            helpKey: "help_flex_display",
-                            isOn: $options.flexDisplay
-                        )
-                        
-                        SubOptionToggleRow(
-                            title: "opt_no_vd_system_decorations",
-                            helpKey: "help_no_vd_system_decorations",
-                            isOn: $options.noVDSystemDecorations
-                        )
-                        
-                        SubOptionToggleRow(
-                            title: "opt_no_vd_destroy_content",
-                            helpKey: "help_no_vd_destroy_content",
-                            isOn: $options.noVDDestroyContent
-                        )
+                        Text("hint_record_location")
+                            .font(.system(size: 10.5))
+                            .foregroundStyle(.tertiary)
                     }
                     .padding(.leading, 36)
                     .padding(.trailing, 14)
@@ -388,42 +332,227 @@ struct DeviceOptionsView: View {
                     .transition(.opacity)
                 }
                 
-                OptionToggleRow(
-                    title: "opt_start_app",
-                    systemImage: "square.grid.2x2",
-                    isOn: $options.startApp.animation(.easeInOut(duration: 0.16))
-                )
-                .onChange(of: options.startApp) { _, enabled in
-                    if enabled {
-                        monitor.fetchInstalledApps(for: device)
-                    }
-                }
-                
-                if options.startApp {
-                    VStack(spacing: 6) {
-                        StartAppPickerTriggerRow(
-                            selectedName: options.startAppName,
-                            selectedPackage: options.startAppPackage,
-                            isLoading: monitor.loadingAppsForDevice.contains(device.id)
-                        ) {
-                            monitor.fetchInstalledApps(for: device)
-                            withAnimation(.easeInOut(duration: 0.18)) {
-                                isPickingApp = true
+                if !isCameraMode {
+                    VStack(spacing: 0) {
+                        if !options.newDisplay && (deviceDisplays.count > 1 || options.displayId != "default") {
+                            HStack(spacing: 8) {
+                                Image(systemName: "display.2")
+                                    .font(.system(size: 12, weight: .medium))
+                                    .foregroundStyle(.secondary)
+                                    .frame(width: 16, alignment: .center)
+                                
+                                Text("label_target_display")
+                                    .font(.system(size: 13))
+                                    .foregroundStyle(.primary)
+                                    .lineLimit(1)
+                                
+                                Spacer(minLength: 8)
+                                
+                                Picker("", selection: $options.displayId) {
+                                    Text("res_default").tag("default")
+                                    ForEach(deviceDisplays) { display in
+                                        Text(
+                                            display.details.isEmpty
+                                                ? String(format: NSLocalizedString("display_id_format", comment: ""), display.id)
+                                                : String(format: NSLocalizedString("display_id_details_format", comment: ""), display.id, display.details)
+                                        )
+                                        .tag(display.id)
+                                    }
+                                    if options.displayId != "default" && !deviceDisplays.contains(where: { $0.id == options.displayId }) {
+                                        Text(String(format: NSLocalizedString("display_id_format", comment: ""), options.displayId))
+                                            .tag(options.displayId)
+                                    }
+                                }
+                                .labelsHidden()
+                                .pickerStyle(.menu)
+                                .controlSize(.small)
+                                .fixedSize()
+                            }
+                            .padding(.horizontal, 14)
+                            .padding(.vertical, 5)
+                            .help(Text("help_target_display"))
+                        }
+                        
+                        OptionToggleRow(
+                            title: "opt_new_display",
+                            systemImage: "rectangle.badge.plus",
+                            isOn: $options.newDisplay.animation(.easeInOut(duration: 0.16))
+                        )
+                        
+                        if options.newDisplay {
+                            VStack(spacing: 6) {
+                                HStack(spacing: 8) {
+                                    Text("label_resolution")
+                                        .font(.system(size: 12))
+                                        .foregroundStyle(.secondary)
+                                    
+                                    Spacer()
+                                    
+                                    Picker("", selection: $options.newDisplayResolutionType.animation(.easeInOut(duration: 0.15))) {
+                                        Text("res_default").tag("default")
+                                        Text(verbatim: "2560 × 1440").tag("2560x1440")
+                                        Text(verbatim: "1920 × 1080").tag("1920x1080")
+                                        Text(verbatim: "1080 × 1920").tag("1080x1920")
+                                        Text(verbatim: "1280 × 720").tag("1280x720")
+                                        Text(verbatim: "720 × 1280").tag("720x1280")
+                                        Text("res_custom").tag("custom")
+                                    }
+                                    .labelsHidden()
+                                    .pickerStyle(.menu)
+                                    .controlSize(.small)
+                                    .fixedSize()
+                                }
+                                
+                                if options.newDisplayResolutionType == "custom" {
+                                    HStack(spacing: 6) {
+                                        Spacer()
+                                        
+                                        TextField("lbl_width", text: $options.newDisplayCustomWidth)
+                                            .textFieldStyle(.roundedBorder)
+                                            .controlSize(.small)
+                                            .monospacedDigit()
+                                            .multilineTextAlignment(.trailing)
+                                            .frame(width: 68)
+                                        
+                                        Text(verbatim: "×")
+                                            .font(.system(size: 11, weight: .medium))
+                                            .foregroundStyle(.secondary)
+                                        
+                                        TextField("lbl_height", text: $options.newDisplayCustomHeight)
+                                            .textFieldStyle(.roundedBorder)
+                                            .controlSize(.small)
+                                            .monospacedDigit()
+                                            .multilineTextAlignment(.trailing)
+                                            .frame(width: 68)
+                                    }
+                                    .transition(.opacity)
+                                }
+                                
+                                HStack(spacing: 8) {
+                                    Text("label_dpi")
+                                        .font(.system(size: 12))
+                                        .foregroundStyle(.secondary)
+                                    
+                                    Spacer()
+                                    
+                                    Picker("", selection: $options.newDisplayDpiType.animation(.easeInOut(duration: 0.15))) {
+                                        Text("res_default").tag("default")
+                                        Text(verbatim: "160 dpi").tag("160")
+                                        Text(verbatim: "240 dpi").tag("240")
+                                        Text(verbatim: "320 dpi").tag("320")
+                                        Text(verbatim: "420 dpi").tag("420")
+                                        Text("res_custom").tag("custom")
+                                    }
+                                    .labelsHidden()
+                                    .pickerStyle(.menu)
+                                    .controlSize(.small)
+                                    .fixedSize()
+                                }
+                                
+                                if options.newDisplayDpiType == "custom" {
+                                    HStack(spacing: 6) {
+                                        Spacer()
+                                        
+                                        TextField("lbl_dpi", text: $options.newDisplayCustomDpi)
+                                            .textFieldStyle(.roundedBorder)
+                                            .controlSize(.small)
+                                            .monospacedDigit()
+                                            .multilineTextAlignment(.trailing)
+                                            .frame(width: 72)
+                                        
+                                        Text(verbatim: "dpi")
+                                            .font(.system(size: 11, weight: .medium))
+                                            .foregroundStyle(.secondary)
+                                    }
+                                    .transition(.opacity)
+                                }
+                                
+                                HStack(spacing: 8) {
+                                    Text("label_ime_policy")
+                                        .font(.system(size: 12))
+                                        .foregroundStyle(.secondary)
+                                    
+                                    Spacer()
+                                    
+                                    Picker("", selection: $options.displayIMEPolicy) {
+                                        Text("res_default").tag("default")
+                                        Text("ime_policy_hide").tag("hide")
+                                        Text("ime_policy_local").tag("local")
+                                        Text("ime_policy_fallback").tag("fallback")
+                                    }
+                                    .labelsHidden()
+                                    .pickerStyle(.menu)
+                                    .controlSize(.small)
+                                    .fixedSize()
+                                }
+                                .help(Text("help_ime_policy"))
+                                
+                                SubOptionToggleRow(
+                                    title: "opt_flex_display",
+                                    helpKey: "help_flex_display",
+                                    isOn: $options.flexDisplay
+                                )
+                                
+                                SubOptionToggleRow(
+                                    title: "opt_no_vd_system_decorations",
+                                    helpKey: "help_no_vd_system_decorations",
+                                    isOn: $options.noVDSystemDecorations
+                                )
+                                
+                                SubOptionToggleRow(
+                                    title: "opt_no_vd_destroy_content",
+                                    helpKey: "help_no_vd_destroy_content",
+                                    isOn: $options.noVDDestroyContent
+                                )
+                            }
+                            .padding(.leading, 36)
+                            .padding(.trailing, 14)
+                            .padding(.top, 2)
+                            .padding(.bottom, 6)
+                            .clipped()
+                            .transition(.opacity)
+                        }
+                        
+                        OptionToggleRow(
+                            title: "opt_start_app",
+                            systemImage: "square.grid.2x2",
+                            isOn: $options.startApp.animation(.easeInOut(duration: 0.16))
+                        )
+                        .onChange(of: options.startApp) { _, enabled in
+                            if enabled {
+                                monitor.fetchInstalledApps(for: device)
                             }
                         }
                         
-                        SubOptionToggleRow(
-                            title: "opt_start_app_force_stop",
-                            helpKey: "help_start_app_force_stop",
-                            isOn: $options.startAppForceStop
-                        )
-                        .padding(.leading, 6)
-                        .padding(.trailing, 6)
+                        if options.startApp {
+                            VStack(spacing: 6) {
+                                StartAppPickerTriggerRow(
+                                    selectedName: options.startAppName,
+                                    selectedPackage: options.startAppPackage,
+                                    isLoading: monitor.loadingAppsForDevice.contains(device.id)
+                                ) {
+                                    monitor.fetchInstalledApps(for: device)
+                                    withAnimation(.easeInOut(duration: 0.18)) {
+                                        isPickingApp = true
+                                    }
+                                }
+                                
+                                SubOptionToggleRow(
+                                    title: "opt_start_app_force_stop",
+                                    helpKey: "help_start_app_force_stop",
+                                    isOn: $options.startAppForceStop
+                                )
+                                .padding(.leading, 6)
+                                .padding(.trailing, 6)
+                            }
+                            .padding(.leading, 30)
+                            .padding(.trailing, 8)
+                            .padding(.top, 2)
+                            .padding(.bottom, 6)
+                            .clipped()
+                            .transition(.opacity)
+                        }
                     }
-                    .padding(.leading, 30)
-                    .padding(.trailing, 8)
-                    .padding(.top, 2)
-                    .padding(.bottom, 6)
                     .clipped()
                     .transition(.opacity)
                 }
@@ -463,37 +592,43 @@ struct DeviceOptionsView: View {
                 .padding(.vertical, 5)
                 .help(Text("help_audio_mode"))
                 
-                OptionToggleRow(
-                    title: "opt_stay_awake",
-                    systemImage: "bolt",
-                    isOn: $options.stayAwake
-                )
-                
-                OptionToggleRow(
-                    title: "opt_turn_screen_off",
-                    systemImage: "moon",
-                    isOn: $options.turnScreenOff
-                )
-                
-                OptionToggleRow(
-                    title: "opt_power_off_on_close",
-                    systemImage: "power",
-                    isOn: $options.powerOffOnClose
-                )
-                .help(Text("help_power_off_on_close"))
-                
-                OptionToggleRow(
-                    title: "opt_no_power_on",
-                    systemImage: "moon.zzz",
-                    isOn: $options.noPowerOn
-                )
-                .help(Text("help_no_power_on"))
-                
-                OptionToggleRow(
-                    title: "opt_read_only",
-                    systemImage: "eye",
-                    isOn: $options.noControl
-                )
+                if !isCameraMode {
+                    VStack(spacing: 0) {
+                        OptionToggleRow(
+                            title: "opt_stay_awake",
+                            systemImage: "bolt",
+                            isOn: $options.stayAwake
+                        )
+                        
+                        OptionToggleRow(
+                            title: "opt_turn_screen_off",
+                            systemImage: "moon",
+                            isOn: $options.turnScreenOff
+                        )
+                        
+                        OptionToggleRow(
+                            title: "opt_power_off_on_close",
+                            systemImage: "power",
+                            isOn: $options.powerOffOnClose
+                        )
+                        .help(Text("help_power_off_on_close"))
+                        
+                        OptionToggleRow(
+                            title: "opt_no_power_on",
+                            systemImage: "moon.zzz",
+                            isOn: $options.noPowerOn
+                        )
+                        .help(Text("help_no_power_on"))
+                        
+                        OptionToggleRow(
+                            title: "opt_read_only",
+                            systemImage: "eye",
+                            isOn: $options.noControl
+                        )
+                    }
+                    .clipped()
+                    .transition(.opacity)
+                }
             }
             .padding(.bottom, 6)
             
@@ -538,6 +673,21 @@ struct DeviceOptionsView: View {
                 
                 if isAdvancedExpanded {
                     VStack(spacing: 0) {
+                        OptionPickerRow(
+                            title: "label_orientation",
+                            systemImage: "rotate.right",
+                            helpKey: "help_orientation",
+                            selection: $options.captureOrientation
+                        ) {
+                            Text("res_default").tag("default")
+                            Text("orientation_lock_current").tag("@")
+                            Text("orientation_lock_0").tag("@0")
+                            Text("orientation_lock_90").tag("@90")
+                            Text("orientation_lock_180").tag("@180")
+                            Text("orientation_lock_270").tag("@270")
+                            Text("orientation_flip_horizontal").tag("flip0")
+                        }
+                        
                         OptionPickerRow(
                             title: "label_max_fps",
                             systemImage: "speedometer",
@@ -587,19 +737,52 @@ struct DeviceOptionsView: View {
                             Text(verbatim: "AV1").tag("av1")
                         }
                         
-                        OptionToggleRow(
-                            title: "opt_show_touches",
-                            systemImage: "hand.tap",
-                            isOn: $options.showTouches
-                        )
-                        .help(Text("help_show_touches"))
-                        
-                        OptionToggleRow(
-                            title: "opt_no_clipboard_autosync",
-                            systemImage: "doc.on.clipboard",
-                            isOn: $options.noClipboardAutosync
-                        )
-                        .help(Text("help_no_clipboard_autosync"))
+                        if !isCameraMode {
+                            VStack(spacing: 0) {
+                                OptionToggleRow(
+                                    title: "opt_hid_keyboard",
+                                    systemImage: "keyboard",
+                                    isOn: $options.hidKeyboard
+                                )
+                                .disabled(options.noControl)
+                                .opacity(options.noControl ? 0.5 : 1.0)
+                                .help(Text("help_hid_keyboard"))
+                                
+                                OptionToggleRow(
+                                    title: "opt_hid_mouse",
+                                    systemImage: "computermouse",
+                                    isOn: $options.hidMouse
+                                )
+                                .disabled(options.noControl)
+                                .opacity(options.noControl ? 0.5 : 1.0)
+                                .help(Text("help_hid_mouse"))
+                                
+                                OptionToggleRow(
+                                    title: "opt_hid_gamepad",
+                                    systemImage: "gamecontroller",
+                                    isOn: $options.hidGamepad
+                                )
+                                .disabled(options.noControl)
+                                .opacity(options.noControl ? 0.5 : 1.0)
+                                .help(Text("help_hid_gamepad"))
+                                
+                                OptionToggleRow(
+                                    title: "opt_show_touches",
+                                    systemImage: "hand.tap",
+                                    isOn: $options.showTouches
+                                )
+                                .help(Text("help_show_touches"))
+                                
+                                OptionToggleRow(
+                                    title: "opt_no_clipboard_autosync",
+                                    systemImage: "doc.on.clipboard",
+                                    isOn: $options.noClipboardAutosync
+                                )
+                                .help(Text("help_no_clipboard_autosync"))
+                            }
+                            .clipped()
+                            .transition(.opacity)
+                        }
                         
                         VStack(alignment: .leading, spacing: 4) {
                             HStack(spacing: 8) {
@@ -764,9 +947,15 @@ private struct DeviceSessionItemRow: View {
     
     var body: some View {
         HStack(spacing: 8) {
-            Circle()
-                .fill(Color.green)
-                .frame(width: 6, height: 6)
+            if session.recordingURL != nil {
+                Image(systemName: "record.circle.fill")
+                    .font(.system(size: 9))
+                    .foregroundStyle(.red)
+            } else {
+                Circle()
+                    .fill(Color.green)
+                    .frame(width: 6, height: 6)
+            }
             
             Text(session.label)
                 .font(.system(size: 12))

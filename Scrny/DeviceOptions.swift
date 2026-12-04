@@ -5,6 +5,10 @@ class DeviceOptions: ObservableObject {
     private var deviceId: String?
     private var cancellables = Set<AnyCancellable>()
     
+    @Published var videoSource: String = "display"
+    @Published var cameraFacing: String = "back"
+    @Published var cameraTorch: Bool = false
+    @Published var displayId: String = "default"
     @Published var alwaysOnTop: Bool = false
     @Published var fullscreen: Bool = false
     @Published var windowBorderless: Bool = false
@@ -28,6 +32,12 @@ class DeviceOptions: ObservableObject {
     @Published var startAppPackage: String = ""
     @Published var startAppName: String = ""
     @Published var startAppForceStop: Bool = false
+    @Published var recordSession: Bool = false
+    @Published var recordFormat: String = "mp4"
+    @Published var captureOrientation: String = "default"
+    @Published var hidKeyboard: Bool = false
+    @Published var hidMouse: Bool = false
+    @Published var hidGamepad: Bool = false
     @Published var showTouches: Bool = false
     @Published var noClipboardAutosync: Bool = false
     @Published var maxFps: String = "auto"
@@ -50,6 +60,10 @@ class DeviceOptions: ObservableObject {
     
     var configuration: LaunchConfiguration {
         LaunchConfiguration(
+            videoSource: videoSource,
+            cameraFacing: cameraFacing,
+            cameraTorch: cameraTorch,
+            displayId: displayId,
             alwaysOnTop: alwaysOnTop,
             fullscreen: fullscreen,
             windowBorderless: windowBorderless,
@@ -73,6 +87,12 @@ class DeviceOptions: ObservableObject {
             startAppPackage: startAppPackage,
             startAppName: startAppName,
             startAppForceStop: startAppForceStop,
+            recordSession: recordSession,
+            recordFormat: recordFormat,
+            captureOrientation: captureOrientation,
+            hidKeyboard: hidKeyboard,
+            hidMouse: hidMouse,
+            hidGamepad: hidGamepad,
             showTouches: showTouches,
             noClipboardAutosync: noClipboardAutosync,
             maxFps: maxFps,
@@ -84,6 +104,10 @@ class DeviceOptions: ObservableObject {
     }
     
     func apply(_ config: LaunchConfiguration) {
+        videoSource = config.videoSource
+        cameraFacing = config.cameraFacing
+        cameraTorch = config.cameraTorch
+        displayId = config.displayId
         alwaysOnTop = config.alwaysOnTop
         fullscreen = config.fullscreen
         windowBorderless = config.windowBorderless
@@ -107,6 +131,12 @@ class DeviceOptions: ObservableObject {
         startAppPackage = config.startAppPackage
         startAppName = config.startAppName
         startAppForceStop = config.startAppForceStop
+        recordSession = config.recordSession
+        recordFormat = config.recordFormat
+        captureOrientation = config.captureOrientation
+        hidKeyboard = config.hidKeyboard
+        hidMouse = config.hidMouse
+        hidGamepad = config.hidGamepad
         showTouches = config.showTouches
         noClipboardAutosync = config.noClipboardAutosync
         maxFps = config.maxFps
@@ -145,6 +175,10 @@ class DeviceOptions: ObservableObject {
         let defaults = UserDefaults.standard
         let prefix = "device_options_\(deviceId)_"
         
+        defaults.set(videoSource, forKey: prefix + "videoSource")
+        defaults.set(cameraFacing, forKey: prefix + "cameraFacing")
+        defaults.set(cameraTorch, forKey: prefix + "cameraTorch")
+        defaults.set(displayId, forKey: prefix + "displayId")
         defaults.set(alwaysOnTop, forKey: prefix + "alwaysOnTop")
         defaults.set(fullscreen, forKey: prefix + "fullscreen")
         defaults.set(windowBorderless, forKey: prefix + "windowBorderless")
@@ -168,6 +202,12 @@ class DeviceOptions: ObservableObject {
         defaults.set(startAppPackage, forKey: prefix + "startAppPackage")
         defaults.set(startAppName, forKey: prefix + "startAppName")
         defaults.set(startAppForceStop, forKey: prefix + "startAppForceStop")
+        defaults.set(recordSession, forKey: prefix + "recordSession")
+        defaults.set(recordFormat, forKey: prefix + "recordFormat")
+        defaults.set(captureOrientation, forKey: prefix + "captureOrientation")
+        defaults.set(hidKeyboard, forKey: prefix + "hidKeyboard")
+        defaults.set(hidMouse, forKey: prefix + "hidMouse")
+        defaults.set(hidGamepad, forKey: prefix + "hidGamepad")
         defaults.set(showTouches, forKey: prefix + "showTouches")
         defaults.set(noClipboardAutosync, forKey: prefix + "noClipboardAutosync")
         defaults.set(maxFps, forKey: prefix + "maxFps")
@@ -181,6 +221,18 @@ class DeviceOptions: ObservableObject {
         let defaults = UserDefaults.standard
         let prefix = "device_options_\(deviceId)_"
         
+        if let savedSource = defaults.string(forKey: prefix + "videoSource") {
+            videoSource = savedSource
+        }
+        if let savedFacing = defaults.string(forKey: prefix + "cameraFacing") {
+            cameraFacing = savedFacing
+        }
+        if defaults.object(forKey: prefix + "cameraTorch") != nil {
+            cameraTorch = defaults.bool(forKey: prefix + "cameraTorch")
+        }
+        if let savedDisplayId = defaults.string(forKey: prefix + "displayId") {
+            displayId = savedDisplayId
+        }
         if defaults.object(forKey: prefix + "alwaysOnTop") != nil {
             alwaysOnTop = defaults.bool(forKey: prefix + "alwaysOnTop")
         }
@@ -251,6 +303,24 @@ class DeviceOptions: ObservableObject {
         }
         if defaults.object(forKey: prefix + "startAppForceStop") != nil {
             startAppForceStop = defaults.bool(forKey: prefix + "startAppForceStop")
+        }
+        if defaults.object(forKey: prefix + "recordSession") != nil {
+            recordSession = defaults.bool(forKey: prefix + "recordSession")
+        }
+        if let savedRecordFormat = defaults.string(forKey: prefix + "recordFormat") {
+            recordFormat = savedRecordFormat
+        }
+        if let savedOrientation = defaults.string(forKey: prefix + "captureOrientation") {
+            captureOrientation = savedOrientation
+        }
+        if defaults.object(forKey: prefix + "hidKeyboard") != nil {
+            hidKeyboard = defaults.bool(forKey: prefix + "hidKeyboard")
+        }
+        if defaults.object(forKey: prefix + "hidMouse") != nil {
+            hidMouse = defaults.bool(forKey: prefix + "hidMouse")
+        }
+        if defaults.object(forKey: prefix + "hidGamepad") != nil {
+            hidGamepad = defaults.bool(forKey: prefix + "hidGamepad")
         }
         if defaults.object(forKey: prefix + "showTouches") != nil {
             showTouches = defaults.bool(forKey: prefix + "showTouches")

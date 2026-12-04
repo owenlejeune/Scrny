@@ -13,6 +13,9 @@ class DeviceMonitor: ObservableObject {
     @Published var profiles: [LaunchProfile] = []
     @Published var installedAppsByDevice: [String: [InstalledApp]] = [:]
     @Published var loadingAppsForDevice: Set<String> = []
+    @Published var displaysByDevice: [String: [DeviceDisplay]] = [:]
+    @Published var loadingDisplaysForDevice: Set<String> = []
+    @Published var lastRecordingURL: URL? = nil
     var deviceOptions: [String: DeviceOptions] = [:]
     private var runningProcesses: [UUID: Process] = [:]
     
@@ -106,19 +109,20 @@ class DeviceMonitor: ObservableObject {
         let config = configuration ?? options(for: device.id).configuration
         let sessionLabel = label ?? config.defaultSessionLabel
         let existingCount = sessions(for: device.id).count
+        let recordingURL = config.recordSession ? makeRecordingURL(for: device, format: config.recordFormat) : nil
         
         let process = Process()
         process.executableURL = URL(fileURLWithPath: scrcpyPath)
         
         var args = ["-s", device.serial]
-        args.append(contentsOf: config.scrcpyArguments())
+        args.append(contentsOf: config.scrcpyArguments(recordingPath: recordingURL?.path))
         
         let windowTitle: String
         if let label {
             windowTitle = existingCount > 0
                 ? String(format: NSLocalizedString("window_title_labeled_numbered", comment: ""), device.shortName, label, existingCount + 1)
                 : String(format: NSLocalizedString("window_title_labeled", comment: ""), device.shortName, label)
-        } else if config.newDisplay || config.resolvedStartAppPackage != nil {
+        } else if config.isCameraMode || config.newDisplay || config.resolvedStartAppPackage != nil || config.displayId != "default" {
             windowTitle = existingCount > 0
                 ? String(format: NSLocalizedString("window_title_labeled_numbered", comment: ""), device.shortName, sessionLabel, existingCount + 1)
                 : String(format: NSLocalizedString("window_title_labeled", comment: ""), device.shortName, sessionLabel)
@@ -135,7 +139,8 @@ class DeviceMonitor: ObservableObject {
         let session = ScrcpySession(
             deviceID: device.id,
             deviceName: device.shortName,
-            label: sessionLabel
+            label: sessionLabel,
+            recordingURL: recordingURL
         )
         let sessionID = session.id
         
@@ -143,6 +148,9 @@ class DeviceMonitor: ObservableObject {
             DispatchQueue.main.async {
                 self?.runningProcesses.removeValue(forKey: sessionID)
                 self?.activeSessions.removeAll { $0.id == sessionID }
+                if let recordingURL, FileManager.default.fileExists(atPath: recordingURL.path) {
+                    self?.lastRecordingURL = recordingURL
+                }
             }
         }
         
@@ -180,6 +188,78 @@ class DeviceMonitor: ObservableObject {
         for process in runningProcesses.values {
             process.terminate()
         }
+    }
+    
+    func dismissLastRecording() {
+        lastRecordingURL = nil
+    }
+    
+    func fetchDisplays(for device: Device, force: Bool = false) {
+        guard device.isAvailable else { return }
+        if !force, let cached = displaysByDevice[device.id], !cached.isEmpty {
+            return
+        }
+        guard !loadingDisplaysForDevice.contains(device.id) else { return }
+        guard let scrcpy = scrcpyPath else { return }
+        
+        loadingDisplaysForDevice.insert(device.id)
+        let env = scrcpyEnvironment()
+        let serial = device.serial
+        let deviceID = device.id
+        
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            guard let self = self else { return }
+            let output = self.runCommandOutput(executablePath: scrcpy, arguments: ["-s", serial, "--list-displays"], environment: env) ?? ""
+            let displays = self.parseScrcpyDisplays(output)
+            
+            DispatchQueue.main.async {
+                self.loadingDisplaysForDevice.remove(deviceID)
+                self.displaysByDevice[deviceID] = displays
+            }
+        }
+    }
+    
+    private func makeRecordingURL(for device: Device, format: String) -> URL? {
+        let moviesDir = FileManager.default.urls(for: .moviesDirectory, in: .userDomainMask).first
+            ?? FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Movies")
+        let scrnyDir = moviesDir.appendingPathComponent("Scrny", isDirectory: true)
+        
+        do {
+            try FileManager.default.createDirectory(at: scrnyDir, withIntermediateDirectories: true)
+        } catch {
+            return nil
+        }
+        
+        let sanitized = device.shortName
+            .components(separatedBy: CharacterSet.alphanumerics.inverted)
+            .filter { !$0.isEmpty }
+            .joined(separator: "_")
+        let baseName = sanitized.isEmpty ? "Device" : sanitized
+        
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = "yyyy-MM-dd_HH-mm-ss"
+        let timestamp = formatter.string(from: Date())
+        let ext = format == "mkv" ? "mkv" : "mp4"
+        
+        return scrnyDir.appendingPathComponent("\(baseName)_\(timestamp).\(ext)")
+    }
+    
+    private func parseScrcpyDisplays(_ output: String) -> [DeviceDisplay] {
+        var displays: [DeviceDisplay] = []
+        let prefix = "--display-id="
+        
+        for line in output.components(separatedBy: .newlines) {
+            guard let range = line.range(of: prefix) else { continue }
+            let remainder = String(line[range.upperBound...]).trimmingCharacters(in: .whitespacesAndNewlines)
+            let parts = remainder.components(separatedBy: .whitespacesAndTabs).filter { !$0.isEmpty }
+            guard let id = parts.first, !id.isEmpty else { continue }
+            let details = parts.dropFirst().joined(separator: " ")
+            if !displays.contains(where: { $0.id == id }) {
+                displays.append(DeviceDisplay(id: id, details: details))
+            }
+        }
+        return displays
     }
     
     func fetchInstalledApps(for device: Device, force: Bool = false) {

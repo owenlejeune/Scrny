@@ -7,7 +7,16 @@ struct InstalledApp: Identifiable, Equatable, Hashable {
     let isSystem: Bool
 }
 
+struct DeviceDisplay: Identifiable, Equatable, Hashable {
+    let id: String
+    let details: String
+}
+
 struct LaunchConfiguration: Codable, Equatable, Hashable {
+    var videoSource: String = "display"
+    var cameraFacing: String = "back"
+    var cameraTorch: Bool = false
+    var displayId: String = "default"
     var alwaysOnTop: Bool = false
     var fullscreen: Bool = false
     var windowBorderless: Bool = false
@@ -31,6 +40,12 @@ struct LaunchConfiguration: Codable, Equatable, Hashable {
     var startAppPackage: String = ""
     var startAppName: String = ""
     var startAppForceStop: Bool = false
+    var recordSession: Bool = false
+    var recordFormat: String = "mp4"
+    var captureOrientation: String = "default"
+    var hidKeyboard: Bool = false
+    var hidMouse: Bool = false
+    var hidGamepad: Bool = false
     var showTouches: Bool = false
     var noClipboardAutosync: Bool = false
     var maxFps: String = "auto"
@@ -40,6 +55,10 @@ struct LaunchConfiguration: Codable, Equatable, Hashable {
     var extraArgs: String = ""
     
     private enum CodingKeys: String, CodingKey {
+        case videoSource
+        case cameraFacing
+        case cameraTorch
+        case displayId
         case alwaysOnTop
         case fullscreen
         case windowBorderless
@@ -64,6 +83,12 @@ struct LaunchConfiguration: Codable, Equatable, Hashable {
         case startAppPackage
         case startAppName
         case startAppForceStop
+        case recordSession
+        case recordFormat
+        case captureOrientation
+        case hidKeyboard
+        case hidMouse
+        case hidGamepad
         case showTouches
         case noClipboardAutosync
         case maxFps
@@ -74,6 +99,10 @@ struct LaunchConfiguration: Codable, Equatable, Hashable {
     }
     
     init(
+        videoSource: String = "display",
+        cameraFacing: String = "back",
+        cameraTorch: Bool = false,
+        displayId: String = "default",
         alwaysOnTop: Bool = false,
         fullscreen: Bool = false,
         windowBorderless: Bool = false,
@@ -97,6 +126,12 @@ struct LaunchConfiguration: Codable, Equatable, Hashable {
         startAppPackage: String = "",
         startAppName: String = "",
         startAppForceStop: Bool = false,
+        recordSession: Bool = false,
+        recordFormat: String = "mp4",
+        captureOrientation: String = "default",
+        hidKeyboard: Bool = false,
+        hidMouse: Bool = false,
+        hidGamepad: Bool = false,
         showTouches: Bool = false,
         noClipboardAutosync: Bool = false,
         maxFps: String = "auto",
@@ -105,6 +140,10 @@ struct LaunchConfiguration: Codable, Equatable, Hashable {
         videoCodec: String = "default",
         extraArgs: String = ""
     ) {
+        self.videoSource = videoSource
+        self.cameraFacing = cameraFacing
+        self.cameraTorch = cameraTorch
+        self.displayId = displayId
         self.alwaysOnTop = alwaysOnTop
         self.fullscreen = fullscreen
         self.windowBorderless = windowBorderless
@@ -128,6 +167,12 @@ struct LaunchConfiguration: Codable, Equatable, Hashable {
         self.startAppPackage = startAppPackage
         self.startAppName = startAppName
         self.startAppForceStop = startAppForceStop
+        self.recordSession = recordSession
+        self.recordFormat = recordFormat
+        self.captureOrientation = captureOrientation
+        self.hidKeyboard = hidKeyboard
+        self.hidMouse = hidMouse
+        self.hidGamepad = hidGamepad
         self.showTouches = showTouches
         self.noClipboardAutosync = noClipboardAutosync
         self.maxFps = maxFps
@@ -139,6 +184,10 @@ struct LaunchConfiguration: Codable, Equatable, Hashable {
     
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
+        videoSource = try container.decodeIfPresent(String.self, forKey: .videoSource) ?? "display"
+        cameraFacing = try container.decodeIfPresent(String.self, forKey: .cameraFacing) ?? "back"
+        cameraTorch = try container.decodeIfPresent(Bool.self, forKey: .cameraTorch) ?? false
+        displayId = try container.decodeIfPresent(String.self, forKey: .displayId) ?? "default"
         alwaysOnTop = try container.decodeIfPresent(Bool.self, forKey: .alwaysOnTop) ?? false
         fullscreen = try container.decodeIfPresent(Bool.self, forKey: .fullscreen) ?? false
         windowBorderless = try container.decodeIfPresent(Bool.self, forKey: .windowBorderless) ?? false
@@ -167,6 +216,12 @@ struct LaunchConfiguration: Codable, Equatable, Hashable {
         startAppPackage = try container.decodeIfPresent(String.self, forKey: .startAppPackage) ?? ""
         startAppName = try container.decodeIfPresent(String.self, forKey: .startAppName) ?? ""
         startAppForceStop = try container.decodeIfPresent(Bool.self, forKey: .startAppForceStop) ?? false
+        recordSession = try container.decodeIfPresent(Bool.self, forKey: .recordSession) ?? false
+        recordFormat = try container.decodeIfPresent(String.self, forKey: .recordFormat) ?? "mp4"
+        captureOrientation = try container.decodeIfPresent(String.self, forKey: .captureOrientation) ?? "default"
+        hidKeyboard = try container.decodeIfPresent(Bool.self, forKey: .hidKeyboard) ?? false
+        hidMouse = try container.decodeIfPresent(Bool.self, forKey: .hidMouse) ?? false
+        hidGamepad = try container.decodeIfPresent(Bool.self, forKey: .hidGamepad) ?? false
         showTouches = try container.decodeIfPresent(Bool.self, forKey: .showTouches) ?? false
         noClipboardAutosync = try container.decodeIfPresent(Bool.self, forKey: .noClipboardAutosync) ?? false
         maxFps = try container.decodeIfPresent(String.self, forKey: .maxFps) ?? "auto"
@@ -178,6 +233,10 @@ struct LaunchConfiguration: Codable, Equatable, Hashable {
     
     func encode(to encoder: Encoder) throws {
         var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(videoSource, forKey: .videoSource)
+        try container.encode(cameraFacing, forKey: .cameraFacing)
+        try container.encode(cameraTorch, forKey: .cameraTorch)
+        try container.encode(displayId, forKey: .displayId)
         try container.encode(alwaysOnTop, forKey: .alwaysOnTop)
         try container.encode(fullscreen, forKey: .fullscreen)
         try container.encode(windowBorderless, forKey: .windowBorderless)
@@ -201,6 +260,12 @@ struct LaunchConfiguration: Codable, Equatable, Hashable {
         try container.encode(startAppPackage, forKey: .startAppPackage)
         try container.encode(startAppName, forKey: .startAppName)
         try container.encode(startAppForceStop, forKey: .startAppForceStop)
+        try container.encode(recordSession, forKey: .recordSession)
+        try container.encode(recordFormat, forKey: .recordFormat)
+        try container.encode(captureOrientation, forKey: .captureOrientation)
+        try container.encode(hidKeyboard, forKey: .hidKeyboard)
+        try container.encode(hidMouse, forKey: .hidMouse)
+        try container.encode(hidGamepad, forKey: .hidGamepad)
         try container.encode(showTouches, forKey: .showTouches)
         try container.encode(noClipboardAutosync, forKey: .noClipboardAutosync)
         try container.encode(maxFps, forKey: .maxFps)
@@ -210,8 +275,12 @@ struct LaunchConfiguration: Codable, Equatable, Hashable {
         try container.encode(extraArgs, forKey: .extraArgs)
     }
     
+    var isCameraMode: Bool {
+        videoSource == "camera"
+    }
+    
     var resolvedStartAppPackage: String? {
-        guard startApp else { return nil }
+        guard !isCameraMode, startApp else { return nil }
         let trimmed = startAppPackage.trimmingCharacters(in: .whitespacesAndNewlines)
         return trimmed.isEmpty ? nil : trimmed
     }
@@ -223,7 +292,7 @@ struct LaunchConfiguration: Codable, Equatable, Hashable {
     }
     
     var resolvedNewDisplaySpec: String? {
-        guard newDisplay else { return nil }
+        guard !isCameraMode, newDisplay else { return nil }
         switch newDisplayResolutionType {
         case "default":
             return nil
@@ -240,7 +309,7 @@ struct LaunchConfiguration: Codable, Equatable, Hashable {
     }
     
     var resolvedNewDisplayDpi: String? {
-        guard newDisplay else { return nil }
+        guard !isCameraMode, newDisplay else { return nil }
         switch newDisplayDpiType {
         case "default":
             return nil
@@ -258,8 +327,12 @@ struct LaunchConfiguration: Codable, Equatable, Hashable {
     
     var advancedOptionsCount: Int {
         [
-            showTouches,
-            noClipboardAutosync,
+            captureOrientation != "default",
+            !isCameraMode && !noControl && hidKeyboard,
+            !isCameraMode && !noControl && hidMouse,
+            !isCameraMode && !noControl && hidGamepad,
+            !isCameraMode && showTouches,
+            !isCameraMode && noClipboardAutosync,
             maxFps != "auto",
             maxSize != "unlimited",
             videoBitRate != "default",
@@ -270,20 +343,24 @@ struct LaunchConfiguration: Codable, Equatable, Hashable {
     
     var activeOptionsCount: Int {
         [
+            isCameraMode,
+            isCameraMode && cameraTorch,
+            !isCameraMode && !newDisplay && displayId != "default",
             alwaysOnTop,
             fullscreen,
             windowBorderless,
-            noControl,
-            stayAwake,
+            recordSession,
+            !isCameraMode && noControl,
+            !isCameraMode && stayAwake,
             audioMode != "forward",
-            turnScreenOff,
-            powerOffOnClose,
-            noPowerOn,
-            newDisplay,
-            newDisplay && flexDisplay,
-            newDisplay && noVDSystemDecorations,
-            newDisplay && noVDDestroyContent,
-            newDisplay && displayIMEPolicy != "default",
+            !isCameraMode && turnScreenOff,
+            !isCameraMode && powerOffOnClose,
+            !isCameraMode && noPowerOn,
+            !isCameraMode && newDisplay,
+            !isCameraMode && newDisplay && flexDisplay,
+            !isCameraMode && newDisplay && noVDSystemDecorations,
+            !isCameraMode && newDisplay && noVDDestroyContent,
+            !isCameraMode && newDisplay && displayIMEPolicy != "default",
             resolvedStartAppPackage != nil
         ].filter { $0 }.count + advancedOptionsCount
     }
@@ -294,50 +371,64 @@ struct LaunchConfiguration: Codable, Equatable, Hashable {
     
     var summary: String {
         var tags: [String] = []
-        if let appName = resolvedStartAppDisplayName {
-            tags.append(appName)
+        if isCameraMode {
+            tags.append(cameraFacingSummary)
+            if cameraTorch {
+                tags.append(NSLocalizedString("opt_camera_torch", comment: ""))
+            }
+        } else {
+            if let appName = resolvedStartAppDisplayName {
+                tags.append(appName)
+            }
+            if newDisplay {
+                let resTag = resolvedNewDisplaySpec?.replacingOccurrences(of: "x", with: "×")
+                let dpiTag = resolvedNewDisplayDpi.map { String(format: NSLocalizedString("dpi_value_format", comment: ""), $0) }
+                switch (resTag, dpiTag) {
+                case let (res?, dpi?):
+                    tags.append("\(res) / \(dpi)")
+                case let (res?, nil):
+                    tags.append(res)
+                case let (nil, dpi?):
+                    tags.append("\(NSLocalizedString("opt_new_display", comment: "")) (\(dpi))")
+                case (nil, nil):
+                    tags.append(NSLocalizedString("opt_new_display", comment: ""))
+                }
+                if flexDisplay {
+                    tags.append(NSLocalizedString("opt_flex_display", comment: ""))
+                }
+                if noVDSystemDecorations {
+                    tags.append(NSLocalizedString("opt_no_vd_system_decorations", comment: ""))
+                }
+                if noVDDestroyContent {
+                    tags.append(NSLocalizedString("opt_no_vd_destroy_content", comment: ""))
+                }
+                switch displayIMEPolicy {
+                case "hide":
+                    tags.append(NSLocalizedString("ime_policy_hide_summary", comment: ""))
+                case "local":
+                    tags.append(NSLocalizedString("ime_policy_local_summary", comment: ""))
+                case "fallback":
+                    tags.append(NSLocalizedString("ime_policy_fallback_summary", comment: ""))
+                default:
+                    break
+                }
+            } else if displayId != "default" {
+                tags.append(String(format: NSLocalizedString("display_id_format", comment: ""), displayId))
+            }
         }
-        if newDisplay {
-            let resTag = resolvedNewDisplaySpec?.replacingOccurrences(of: "x", with: "×")
-            let dpiTag = resolvedNewDisplayDpi.map { String(format: NSLocalizedString("dpi_value_format", comment: ""), $0) }
-            switch (resTag, dpiTag) {
-            case let (res?, dpi?):
-                tags.append("\(res) / \(dpi)")
-            case let (res?, nil):
-                tags.append(res)
-            case let (nil, dpi?):
-                tags.append("\(NSLocalizedString("opt_new_display", comment: "")) (\(dpi))")
-            case (nil, nil):
-                tags.append(NSLocalizedString("opt_new_display", comment: ""))
-            }
-            if flexDisplay {
-                tags.append(NSLocalizedString("opt_flex_display", comment: ""))
-            }
-            if noVDSystemDecorations {
-                tags.append(NSLocalizedString("opt_no_vd_system_decorations", comment: ""))
-            }
-            if noVDDestroyContent {
-                tags.append(NSLocalizedString("opt_no_vd_destroy_content", comment: ""))
-            }
-            switch displayIMEPolicy {
-            case "hide":
-                tags.append(NSLocalizedString("ime_policy_hide_summary", comment: ""))
-            case "local":
-                tags.append(NSLocalizedString("ime_policy_local_summary", comment: ""))
-            case "fallback":
-                tags.append(NSLocalizedString("ime_policy_fallback_summary", comment: ""))
-            default:
-                break
-            }
+        if recordSession {
+            tags.append(NSLocalizedString("opt_record_session", comment: ""))
         }
         if alwaysOnTop { tags.append(NSLocalizedString("opt_always_on_top", comment: "")) }
         if fullscreen { tags.append(NSLocalizedString("opt_fullscreen", comment: "")) }
         if windowBorderless { tags.append(NSLocalizedString("opt_window_borderless", comment: "")) }
-        if noControl { tags.append(NSLocalizedString("opt_read_only", comment: "")) }
-        if stayAwake { tags.append(NSLocalizedString("opt_stay_awake", comment: "")) }
-        if turnScreenOff { tags.append(NSLocalizedString("opt_turn_screen_off", comment: "")) }
-        if powerOffOnClose { tags.append(NSLocalizedString("opt_power_off_on_close", comment: "")) }
-        if noPowerOn { tags.append(NSLocalizedString("opt_no_power_on", comment: "")) }
+        if !isCameraMode {
+            if noControl { tags.append(NSLocalizedString("opt_read_only", comment: "")) }
+            if stayAwake { tags.append(NSLocalizedString("opt_stay_awake", comment: "")) }
+            if turnScreenOff { tags.append(NSLocalizedString("opt_turn_screen_off", comment: "")) }
+            if powerOffOnClose { tags.append(NSLocalizedString("opt_power_off_on_close", comment: "")) }
+            if noPowerOn { tags.append(NSLocalizedString("opt_no_power_on", comment: "")) }
+        }
         switch audioMode {
         case "duplicate":
             tags.append(NSLocalizedString("audio_mode_duplicate", comment: ""))
@@ -347,6 +438,14 @@ struct LaunchConfiguration: Codable, Equatable, Hashable {
             tags.append(NSLocalizedString("audio_mode_mic", comment: ""))
         default:
             break
+        }
+        if captureOrientation != "default" {
+            tags.append(orientationSummary)
+        }
+        if !isCameraMode && !noControl {
+            if hidKeyboard { tags.append(NSLocalizedString("opt_hid_keyboard", comment: "")) }
+            if hidMouse { tags.append(NSLocalizedString("opt_hid_mouse", comment: "")) }
+            if hidGamepad { tags.append(NSLocalizedString("opt_hid_gamepad", comment: "")) }
         }
         if maxFps != "auto" {
             tags.append(String(format: NSLocalizedString("fps_value_format", comment: ""), maxFps))
@@ -360,8 +459,10 @@ struct LaunchConfiguration: Codable, Equatable, Hashable {
         if videoCodec != "default" {
             tags.append(videoCodec.uppercased())
         }
-        if showTouches { tags.append(NSLocalizedString("opt_show_touches", comment: "")) }
-        if noClipboardAutosync { tags.append(NSLocalizedString("opt_no_clipboard_autosync", comment: "")) }
+        if !isCameraMode {
+            if showTouches { tags.append(NSLocalizedString("opt_show_touches", comment: "")) }
+            if noClipboardAutosync { tags.append(NSLocalizedString("opt_no_clipboard_autosync", comment: "")) }
+        }
         if !parsedExtraArguments.isEmpty {
             tags.append(NSLocalizedString("summary_extra_flags", comment: ""))
         }
@@ -378,6 +479,9 @@ struct LaunchConfiguration: Codable, Equatable, Hashable {
     }
     
     var defaultSessionLabel: String {
+        if isCameraMode {
+            return cameraFacingSummary
+        }
         if let appName = resolvedStartAppDisplayName {
             return appName
         }
@@ -390,16 +494,47 @@ struct LaunchConfiguration: Codable, Equatable, Hashable {
             }
             return NSLocalizedString("opt_new_display", comment: "")
         }
+        if displayId != "default" {
+            return String(format: NSLocalizedString("display_id_format", comment: ""), displayId)
+        }
         return NSLocalizedString("session_label_mirror", comment: "")
     }
     
-    func scrcpyArguments() -> [String] {
+    private var cameraFacingSummary: String {
+        switch cameraFacing {
+        case "front":
+            return NSLocalizedString("session_label_camera_front", comment: "")
+        case "external":
+            return NSLocalizedString("session_label_camera_external", comment: "")
+        default:
+            return NSLocalizedString("session_label_camera_back", comment: "")
+        }
+    }
+    
+    private var orientationSummary: String {
+        switch captureOrientation {
+        case "@":
+            return NSLocalizedString("orientation_lock_current", comment: "")
+        case "@0":
+            return NSLocalizedString("orientation_lock_0", comment: "")
+        case "@90":
+            return NSLocalizedString("orientation_lock_90", comment: "")
+        case "@180":
+            return NSLocalizedString("orientation_lock_180", comment: "")
+        case "@270":
+            return NSLocalizedString("orientation_lock_270", comment: "")
+        case "flip0":
+            return NSLocalizedString("orientation_flip_horizontal", comment: "")
+        default:
+            return captureOrientation
+        }
+    }
+    
+    func scrcpyArguments(recordingPath: String? = nil) -> [String] {
         var args: [String] = []
         if alwaysOnTop { args.append("--always-on-top") }
         if fullscreen { args.append("--fullscreen") }
         if windowBorderless { args.append("--window-borderless") }
-        if noControl { args.append("--no-control") }
-        if stayAwake { args.append("--stay-awake") }
         switch audioMode {
         case "duplicate":
             args.append(contentsOf: ["--audio-source=playback", "--audio-dup"])
@@ -410,43 +545,66 @@ struct LaunchConfiguration: Codable, Equatable, Hashable {
         default:
             break
         }
-        if turnScreenOff { args.append("--turn-screen-off") }
-        if powerOffOnClose { args.append("--power-off-on-close") }
-        if noPowerOn { args.append("--no-power-on") }
-        if newDisplay {
-            switch (resolvedNewDisplaySpec, resolvedNewDisplayDpi) {
-            case let (spec?, dpi?):
-                args.append("--new-display=\(spec)/\(dpi)")
-            case let (spec?, nil):
-                args.append("--new-display=\(spec)")
-            case let (nil, dpi?):
-                args.append("--new-display=/\(dpi)")
-            case (nil, nil):
-                args.append("--new-display")
+        if isCameraMode {
+            args.append("--video-source=camera")
+            args.append("--camera-facing=\(cameraFacing)")
+            if cameraTorch {
+                args.append("--camera-torch")
             }
-            if flexDisplay {
-                args.append("--flex-display")
+        } else {
+            if noControl { args.append("--no-control") }
+            if stayAwake { args.append("--stay-awake") }
+            if turnScreenOff { args.append("--turn-screen-off") }
+            if powerOffOnClose { args.append("--power-off-on-close") }
+            if noPowerOn { args.append("--no-power-on") }
+            if newDisplay {
+                switch (resolvedNewDisplaySpec, resolvedNewDisplayDpi) {
+                case let (spec?, dpi?):
+                    args.append("--new-display=\(spec)/\(dpi)")
+                case let (spec?, nil):
+                    args.append("--new-display=\(spec)")
+                case let (nil, dpi?):
+                    args.append("--new-display=/\(dpi)")
+                case (nil, nil):
+                    args.append("--new-display")
+                }
+                if flexDisplay {
+                    args.append("--flex-display")
+                }
+                if noVDSystemDecorations {
+                    args.append("--no-vd-system-decorations")
+                }
+                if noVDDestroyContent {
+                    args.append("--no-vd-destroy-content")
+                }
+                if displayIMEPolicy != "default" {
+                    args.append("--display-ime-policy=\(displayIMEPolicy)")
+                }
+            } else if displayId != "default" {
+                args.append("--display-id=\(displayId)")
             }
-            if noVDSystemDecorations {
-                args.append("--no-vd-system-decorations")
+            if let pkg = resolvedStartAppPackage {
+                let prefix = startAppForceStop ? "+" : ""
+                args.append("--start-app=\(prefix)\(pkg)")
             }
-            if noVDDestroyContent {
-                args.append("--no-vd-destroy-content")
+            if !noControl {
+                if hidKeyboard { args.append("--keyboard=uhid") }
+                if hidMouse { args.append("--mouse=uhid") }
+                if hidGamepad { args.append("--gamepad=uhid") }
             }
-            if displayIMEPolicy != "default" {
-                args.append("--display-ime-policy=\(displayIMEPolicy)")
-            }
+            if showTouches { args.append("--show-touches") }
+            if noClipboardAutosync { args.append("--no-clipboard-autosync") }
         }
-        if let pkg = resolvedStartAppPackage {
-            let prefix = startAppForceStop ? "+" : ""
-            args.append("--start-app=\(prefix)\(pkg)")
+        if captureOrientation != "default" {
+            args.append("--capture-orientation=\(captureOrientation)")
         }
-        if showTouches { args.append("--show-touches") }
-        if noClipboardAutosync { args.append("--no-clipboard-autosync") }
         if maxFps != "auto" { args.append("--max-fps=\(maxFps)") }
         if maxSize != "unlimited" { args.append("--max-size=\(maxSize)") }
         if videoBitRate != "default" { args.append("--video-bit-rate=\(videoBitRate)") }
         if videoCodec != "default" { args.append("--video-codec=\(videoCodec)") }
+        if let recordingPath {
+            args.append("--record=\(recordingPath)")
+        }
         args.append(contentsOf: parsedExtraArguments)
         return args
     }
@@ -509,13 +667,22 @@ struct ScrcpySession: Identifiable, Equatable {
     let deviceID: String
     let deviceName: String
     let label: String
+    let recordingURL: URL?
     let startedAt: Date
     
-    init(id: UUID = UUID(), deviceID: String, deviceName: String, label: String, startedAt: Date = Date()) {
+    init(
+        id: UUID = UUID(),
+        deviceID: String,
+        deviceName: String,
+        label: String,
+        recordingURL: URL? = nil,
+        startedAt: Date = Date()
+    ) {
         self.id = id
         self.deviceID = deviceID
         self.deviceName = deviceName
         self.label = label
+        self.recordingURL = recordingURL
         self.startedAt = startedAt
     }
 }
