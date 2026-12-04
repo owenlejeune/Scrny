@@ -1,9 +1,21 @@
 import SwiftUI
 import Combine
+import AppKit
 
-struct WirelessNotice: Equatable {
-    let message: String
+struct ActionBanner: Equatable {
+    let icon: String
+    let title: String
+    let subtitle: String?
     let isError: Bool
+    let revealURL: URL?
+    
+    init(icon: String, title: String, subtitle: String? = nil, isError: Bool = false, revealURL: URL? = nil) {
+        self.icon = icon
+        self.title = title
+        self.subtitle = subtitle
+        self.isError = isError
+        self.revealURL = revealURL
+    }
 }
 
 class DeviceMonitor: ObservableObject {
@@ -24,11 +36,11 @@ class DeviceMonitor: ObservableObject {
     @Published var loadingAppsForDevice: Set<String> = []
     @Published var displaysByDevice: [String: [DeviceDisplay]] = [:]
     @Published var loadingDisplaysForDevice: Set<String> = []
-    @Published var lastRecordingURL: URL? = nil
     @Published var recentWirelessEndpoints: [WirelessEndpoint] = []
     @Published var switchingToWirelessDeviceIDs: Set<String> = []
+    @Published var busyUtilityDeviceIDs: Set<String> = []
     @Published var isWirelessActionInProgress: Bool = false
-    @Published var wirelessNotice: WirelessNotice? = nil
+    @Published var actionBanner: ActionBanner? = nil
     var deviceOptions: [String: DeviceOptions] = [:]
     private var runningProcesses: [UUID: Process] = [:]
     
@@ -66,7 +78,22 @@ class DeviceMonitor: ObservableObject {
         activeSessions.filter { $0.deviceID == deviceID }
     }
     
+    func displayName(for device: Device) -> String {
+        settings.displayName(for: device)
+    }
+    
+    func isDeviceBusy(_ deviceID: String) -> Bool {
+        switchingToWirelessDeviceIDs.contains(deviceID) || busyUtilityDeviceIDs.contains(deviceID)
+    }
+    
     private func setupSettingsObservers() {
+        settings.$deviceNicknames
+            .dropFirst()
+            .sink { [weak self] _ in
+                self?.objectWillChange.send()
+            }
+            .store(in: &settingsCancellables)
+        
         settings.$pollingInterval
             .dropFirst()
             .removeDuplicates()
@@ -169,7 +196,8 @@ class DeviceMonitor: ObservableObject {
         let config = configuration ?? options(for: device.id).configuration
         let sessionLabel = label ?? config.defaultSessionLabel
         let existingCount = sessions(for: device.id).count
-        let recordingURL = config.recordSession ? makeRecordingURL(for: device, format: config.recordFormat) : nil
+        let resolvedName = displayName(for: device)
+        let recordingURL = config.recordSession ? makeOutputURL(for: device, extension: config.recordFormat == "mkv" ? "mkv" : "mp4") : nil
         
         let process = Process()
         process.executableURL = URL(fileURLWithPath: scrcpyPath)
@@ -180,16 +208,16 @@ class DeviceMonitor: ObservableObject {
         let windowTitle: String
         if let label {
             windowTitle = existingCount > 0
-                ? String(format: NSLocalizedString("window_title_labeled_numbered", comment: ""), device.shortName, label, existingCount + 1)
-                : String(format: NSLocalizedString("window_title_labeled", comment: ""), device.shortName, label)
+                ? String(format: NSLocalizedString("window_title_labeled_numbered", comment: ""), resolvedName, label, existingCount + 1)
+                : String(format: NSLocalizedString("window_title_labeled", comment: ""), resolvedName, label)
         } else if config.isCameraMode || config.newDisplay || config.resolvedStartAppPackage != nil || config.displayId != "default" {
             windowTitle = existingCount > 0
-                ? String(format: NSLocalizedString("window_title_labeled_numbered", comment: ""), device.shortName, sessionLabel, existingCount + 1)
-                : String(format: NSLocalizedString("window_title_labeled", comment: ""), device.shortName, sessionLabel)
+                ? String(format: NSLocalizedString("window_title_labeled_numbered", comment: ""), resolvedName, sessionLabel, existingCount + 1)
+                : String(format: NSLocalizedString("window_title_labeled", comment: ""), resolvedName, sessionLabel)
         } else if existingCount > 0 {
-            windowTitle = String(format: NSLocalizedString("window_title_numbered", comment: ""), device.shortName, existingCount + 1)
+            windowTitle = String(format: NSLocalizedString("window_title_numbered", comment: ""), resolvedName, existingCount + 1)
         } else {
-            windowTitle = device.shortName
+            windowTitle = resolvedName
         }
         args.append(contentsOf: ["--window-title", windowTitle])
         
@@ -198,7 +226,7 @@ class DeviceMonitor: ObservableObject {
         
         let session = ScrcpySession(
             deviceID: device.id,
-            deviceName: device.shortName,
+            deviceName: resolvedName,
             label: sessionLabel,
             recordingURL: recordingURL
         )
@@ -209,7 +237,13 @@ class DeviceMonitor: ObservableObject {
                 self?.runningProcesses.removeValue(forKey: sessionID)
                 self?.activeSessions.removeAll { $0.id == sessionID }
                 if let recordingURL, FileManager.default.fileExists(atPath: recordingURL.path) {
-                    self?.lastRecordingURL = recordingURL
+                    self?.actionBanner = ActionBanner(
+                        icon: "film.fill",
+                        title: NSLocalizedString("status_recording_saved", comment: ""),
+                        subtitle: recordingURL.lastPathComponent,
+                        isError: false,
+                        revealURL: recordingURL
+                    )
                 }
             }
         }
@@ -250,12 +284,199 @@ class DeviceMonitor: ObservableObject {
         }
     }
     
-    func dismissLastRecording() {
-        lastRecordingURL = nil
+    func dismissActionBanner() {
+        actionBanner = nil
     }
     
-    func dismissWirelessNotice() {
-        wirelessNotice = nil
+    func captureScreenshot(for device: Device, saveToDisk: Bool) {
+        guard let adbPath = adbPath, device.isAvailable else { return }
+        guard !busyUtilityDeviceIDs.contains(device.id) else { return }
+        
+        busyUtilityDeviceIDs.insert(device.id)
+        let serial = device.serial
+        let deviceID = device.id
+        let resolvedName = displayName(for: device)
+        let destinationURL = saveToDisk ? makeOutputURL(for: device, extension: "png") : nil
+        
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            guard let self = self else { return }
+            let pngData = self.runADBCommandData(adbPath: adbPath, arguments: ["-s", serial, "exec-out", "screencap", "-p"])
+            let pngHeader = Data([0x89, 0x50, 0x4E, 0x47])
+            
+            guard let data = pngData, data.starts(with: pngHeader), let image = NSImage(data: data) else {
+                DispatchQueue.main.async {
+                    self.busyUtilityDeviceIDs.remove(deviceID)
+                    self.actionBanner = ActionBanner(
+                        icon: "exclamationmark.triangle.fill",
+                        title: NSLocalizedString("err_screenshot_failed", comment: ""),
+                        subtitle: resolvedName,
+                        isError: true
+                    )
+                }
+                return
+            }
+            
+            var savedURL: URL? = nil
+            var writeError: String? = nil
+            if let destinationURL {
+                do {
+                    try data.write(to: destinationURL, options: .atomic)
+                    savedURL = destinationURL
+                } catch {
+                    writeError = error.localizedDescription
+                }
+            }
+            
+            DispatchQueue.main.async {
+                self.busyUtilityDeviceIDs.remove(deviceID)
+                if let writeError {
+                    self.actionBanner = ActionBanner(
+                        icon: "exclamationmark.triangle.fill",
+                        title: NSLocalizedString("err_screenshot_failed", comment: ""),
+                        subtitle: writeError,
+                        isError: true
+                    )
+                    return
+                }
+                
+                let pasteboard = NSPasteboard.general
+                pasteboard.clearContents()
+                pasteboard.setData(data, forType: .png)
+                pasteboard.writeObjects([image])
+                
+                if let savedURL {
+                    self.actionBanner = ActionBanner(
+                        icon: "photo.fill",
+                        title: NSLocalizedString("status_screenshot_saved", comment: ""),
+                        subtitle: savedURL.lastPathComponent,
+                        isError: false,
+                        revealURL: savedURL
+                    )
+                } else {
+                    self.actionBanner = ActionBanner(
+                        icon: "camera.viewfinder",
+                        title: NSLocalizedString("status_screenshot_copied", comment: ""),
+                        subtitle: resolvedName,
+                        isError: false
+                    )
+                }
+            }
+        }
+    }
+    
+    func handleFiles(_ urls: [URL], for device: Device) {
+        guard let adbPath = adbPath, device.isAvailable, !urls.isEmpty else { return }
+        guard !busyUtilityDeviceIDs.contains(device.id) else { return }
+        
+        let fileURLs = urls.filter { $0.isFileURL }
+        guard !fileURLs.isEmpty else { return }
+        
+        busyUtilityDeviceIDs.insert(device.id)
+        let serial = device.serial
+        let deviceID = device.id
+        let resolvedName = displayName(for: device)
+        
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            guard let self = self else { return }
+            var installedCount = 0
+            var pushedCount = 0
+            var lastName = ""
+            var firstError: String? = nil
+            
+            for url in fileURLs {
+                lastName = url.lastPathComponent
+                if url.pathExtension.lowercased() == "apk" {
+                    let result = self.runADBCommandResult(adbPath: adbPath, arguments: ["-s", serial, "install", "-r", url.path])
+                    if result.exitCode == 0 && result.output.lowercased().contains("success") {
+                        installedCount += 1
+                    } else if firstError == nil {
+                        let cleaned = result.output.trimmingCharacters(in: .whitespacesAndNewlines)
+                        firstError = cleaned.isEmpty ? NSLocalizedString("err_apk_install_failed", comment: "") : cleaned
+                    }
+                } else {
+                    let result = self.runADBCommandResult(adbPath: adbPath, arguments: ["-s", serial, "push", url.path, "/sdcard/Download/"])
+                    if result.exitCode == 0 {
+                        pushedCount += 1
+                    } else if firstError == nil {
+                        let cleaned = result.output.trimmingCharacters(in: .whitespacesAndNewlines)
+                        firstError = cleaned.isEmpty ? NSLocalizedString("err_file_push_failed", comment: "") : cleaned
+                    }
+                }
+            }
+            
+            DispatchQueue.main.async {
+                self.busyUtilityDeviceIDs.remove(deviceID)
+                if let firstError {
+                    self.actionBanner = ActionBanner(
+                        icon: "exclamationmark.triangle.fill",
+                        title: NSLocalizedString("err_file_transfer_failed", comment: ""),
+                        subtitle: firstError,
+                        isError: true
+                    )
+                } else if installedCount == 1 && pushedCount == 0 {
+                    self.actionBanner = ActionBanner(
+                        icon: "shippingbox.fill",
+                        title: String(format: NSLocalizedString("status_apk_installed_one", comment: ""), lastName),
+                        subtitle: resolvedName
+                    )
+                } else if installedCount > 1 && pushedCount == 0 {
+                    self.actionBanner = ActionBanner(
+                        icon: "shippingbox.fill",
+                        title: String(format: NSLocalizedString("status_apk_installed_many", comment: ""), installedCount),
+                        subtitle: resolvedName
+                    )
+                } else if pushedCount == 1 && installedCount == 0 {
+                    self.actionBanner = ActionBanner(
+                        icon: "arrow.up.doc.fill",
+                        title: String(format: NSLocalizedString("status_file_pushed_one", comment: ""), lastName),
+                        subtitle: "/sdcard/Download/"
+                    )
+                } else {
+                    let total = installedCount + pushedCount
+                    self.actionBanner = ActionBanner(
+                        icon: "checkmark.circle.fill",
+                        title: String(format: NSLocalizedString("status_files_transferred_many", comment: ""), total),
+                        subtitle: resolvedName
+                    )
+                }
+            }
+        }
+    }
+    
+    func toggleDevicePower(for device: Device) {
+        guard let adbPath = adbPath, device.isAvailable else { return }
+        let serial = device.serial
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            _ = self?.runADBCommand(adbPath: adbPath, arguments: ["-s", serial, "shell", "input", "keyevent", "KEYCODE_POWER"])
+        }
+    }
+    
+    func openDeveloperSettings(for device: Device) {
+        guard let adbPath = adbPath, device.isAvailable else { return }
+        let serial = device.serial
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            _ = self?.runADBCommand(
+                adbPath: adbPath,
+                arguments: ["-s", serial, "shell", "am", "start", "-a", "android.settings.APPLICATION_DEVELOPMENT_SETTINGS"]
+            )
+        }
+    }
+    
+    func rebootDevice(for device: Device) {
+        guard let adbPath = adbPath, device.isAvailable else { return }
+        stopAllSessions(for: device.id)
+        let serial = device.serial
+        let resolvedName = displayName(for: device)
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            _ = self?.runADBCommand(adbPath: adbPath, arguments: ["-s", serial, "reboot"])
+            DispatchQueue.main.async {
+                self?.actionBanner = ActionBanner(
+                    icon: "arrow.clockwise",
+                    title: String(format: NSLocalizedString("status_device_rebooting", comment: ""), resolvedName)
+                )
+                self?.refresh(isManual: true)
+            }
+        }
     }
     
     func switchToWireless(device: Device) {
@@ -263,10 +484,10 @@ class DeviceMonitor: ObservableObject {
         guard !switchingToWirelessDeviceIDs.contains(device.id) else { return }
         
         switchingToWirelessDeviceIDs.insert(device.id)
-        wirelessNotice = nil
+        actionBanner = nil
         let serial = device.serial
         let deviceID = device.id
-        let deviceName = device.shortName
+        let deviceName = displayName(for: device)
         
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             guard let self = self else { return }
@@ -274,8 +495,9 @@ class DeviceMonitor: ObservableObject {
             guard let ip = self.detectDeviceIPAddress(adbPath: adbPath, serial: serial) else {
                 DispatchQueue.main.async {
                     self.switchingToWirelessDeviceIDs.remove(deviceID)
-                    self.wirelessNotice = WirelessNotice(
-                        message: NSLocalizedString("err_wireless_no_ip", comment: ""),
+                    self.actionBanner = ActionBanner(
+                        icon: "exclamationmark.triangle.fill",
+                        title: NSLocalizedString("err_wireless_no_ip", comment: ""),
                         isError: true
                     )
                 }
@@ -299,16 +521,18 @@ class DeviceMonitor: ObservableObject {
                 self.switchingToWirelessDeviceIDs.remove(deviceID)
                 if succeeded {
                     self.recordRecentWirelessEndpoint(address: address, name: deviceName)
-                    self.wirelessNotice = WirelessNotice(
-                        message: String(format: NSLocalizedString("status_wireless_switched", comment: ""), address),
+                    self.actionBanner = ActionBanner(
+                        icon: "wifi",
+                        title: NSLocalizedString("status_wireless_switched_title", comment: ""),
+                        subtitle: String(format: NSLocalizedString("status_wireless_switched", comment: ""), address),
                         isError: false
                     )
                     self.refresh(isManual: true)
                 } else {
-                    self.wirelessNotice = WirelessNotice(
-                        message: cleanedOutput.isEmpty
-                            ? NSLocalizedString("err_wireless_connect_failed", comment: "")
-                            : cleanedOutput,
+                    self.actionBanner = ActionBanner(
+                        icon: "exclamationmark.triangle.fill",
+                        title: NSLocalizedString("err_wireless_connect_failed", comment: ""),
+                        subtitle: cleanedOutput.isEmpty ? nil : cleanedOutput,
                         isError: true
                     )
                 }
@@ -505,7 +729,7 @@ class DeviceMonitor: ObservableObject {
         }
     }
     
-    private func makeRecordingURL(for device: Device, format: String) -> URL? {
+    private func makeOutputURL(for device: Device, extension fileExtension: String) -> URL? {
         let scrnyDir = settings.resolvedRecordingsDirectory
         
         do {
@@ -514,7 +738,7 @@ class DeviceMonitor: ObservableObject {
             return nil
         }
         
-        let sanitized = device.shortName
+        let sanitized = displayName(for: device)
             .components(separatedBy: CharacterSet.alphanumerics.inverted)
             .filter { !$0.isEmpty }
             .joined(separator: "_")
@@ -524,9 +748,8 @@ class DeviceMonitor: ObservableObject {
         formatter.locale = Locale(identifier: "en_US_POSIX")
         formatter.dateFormat = "yyyy-MM-dd_HH-mm-ss"
         let timestamp = formatter.string(from: Date())
-        let ext = format == "mkv" ? "mkv" : "mp4"
         
-        return scrnyDir.appendingPathComponent("\(baseName)_\(timestamp).\(ext)")
+        return scrnyDir.appendingPathComponent("\(baseName)_\(timestamp).\(fileExtension)")
     }
     
     private func parseScrcpyDisplays(_ output: String) -> [DeviceDisplay] {
@@ -912,6 +1135,11 @@ class DeviceMonitor: ObservableObject {
     }
     
     private func runADBCommand(adbPath: String, arguments: [String]) -> String? {
+        let result = runADBCommandResult(adbPath: adbPath, arguments: arguments)
+        return result.exitCode >= 0 ? result.output : nil
+    }
+    
+    private func runADBCommandResult(adbPath: String, arguments: [String]) -> (exitCode: Int32, output: String) {
         let process = Process()
         let pipe = Pipe()
         
@@ -922,10 +1150,29 @@ class DeviceMonitor: ObservableObject {
         
         do {
             try process.run()
-            process.waitUntilExit()
-            
             let data = pipe.fileHandleForReading.readDataToEndOfFile()
-            return String(data: data, encoding: .utf8)
+            process.waitUntilExit()
+            return (process.terminationStatus, String(data: data, encoding: .utf8) ?? "")
+        } catch {
+            return (-1, "")
+        }
+    }
+    
+    private func runADBCommandData(adbPath: String, arguments: [String]) -> Data? {
+        let process = Process()
+        let stdoutPipe = Pipe()
+        let stderrPipe = Pipe()
+        
+        process.standardOutput = stdoutPipe
+        process.standardError = stderrPipe
+        process.executableURL = URL(fileURLWithPath: adbPath)
+        process.arguments = arguments
+        
+        do {
+            try process.run()
+            let data = stdoutPipe.fileHandleForReading.readDataToEndOfFile()
+            process.waitUntilExit()
+            return process.terminationStatus == 0 ? data : nil
         } catch {
             return nil
         }

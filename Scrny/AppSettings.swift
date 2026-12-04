@@ -9,6 +9,7 @@ class AppSettings: ObservableObject {
     private static let pollingIntervalKey = "scrny_polling_interval"
     private static let autoLaunchMapKey = "scrny_auto_launch_profiles"
     private static let knownDevicesKey = "scrny_known_devices"
+    private static let deviceNicknamesKey = "scrny_device_nicknames"
     
     @Published var customADBPath: String {
         didSet {
@@ -47,6 +48,12 @@ class AppSettings: ObservableObject {
         }
     }
     
+    @Published var deviceNicknames: [String: String] {
+        didSet {
+            UserDefaults.standard.set(deviceNicknames, forKey: Self.deviceNicknamesKey)
+        }
+    }
+    
     @Published var launchAtLogin: Bool = false
     @Published var launchAtLoginError: String? = nil
     
@@ -71,6 +78,7 @@ class AppSettings: ObservableObject {
         }
         
         knownDevices = (defaults.dictionary(forKey: Self.knownDevicesKey) as? [String: String]) ?? [:]
+        deviceNicknames = (defaults.dictionary(forKey: Self.deviceNicknamesKey) as? [String: String]) ?? [:]
         refreshLaunchAtLoginStatus()
     }
     
@@ -119,6 +127,27 @@ class AppSettings: ObservableObject {
     func rememberDevice(_ device: Device) {
         if knownDevices[device.id] != device.shortName {
             knownDevices[device.id] = device.shortName
+        }
+    }
+    
+    func displayName(for device: Device) -> String {
+        displayName(forDeviceID: device.id, fallback: device.shortName)
+    }
+    
+    func displayName(forDeviceID deviceID: String, fallback: String) -> String {
+        if let nickname = deviceNicknames[deviceID]?.trimmingCharacters(in: .whitespacesAndNewlines),
+           !nickname.isEmpty {
+            return nickname
+        }
+        return fallback
+    }
+    
+    func setNickname(_ nickname: String, for deviceID: String) {
+        let trimmed = nickname.trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmed.isEmpty {
+            deviceNicknames.removeValue(forKey: deviceID)
+        } else {
+            deviceNicknames[deviceID] = trimmed
         }
     }
     

@@ -75,7 +75,7 @@ struct AppPickerView: View {
                         .foregroundStyle(.primary)
                         .lineLimit(1)
                     
-                    Text(device.shortName)
+                    Text(monitor.displayName(for: device))
                         .font(.system(size: 11))
                         .foregroundStyle(.secondary)
                         .lineLimit(1)

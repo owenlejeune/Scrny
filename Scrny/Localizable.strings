@@ -88,6 +88,14 @@
 "status_no_matching_apps" = "No matching apps";
 "status_custom_package_hint" = "Type a package name (e.g. com.brave.browser) to use it directly.";
 "status_recording_saved" = "Recording Saved";
+"status_screenshot_copied" = "Screenshot Copied";
+"status_screenshot_saved" = "Screenshot Saved";
+"status_drop_to_send" = "Drop to install APK or send file";
+"status_apk_installed_one" = "Installed %@";
+"status_apk_installed_many" = "Installed %d APKs";
+"status_file_pushed_one" = "Sent %@";
+"status_files_transferred_many" = "Transferred %d files";
+"status_device_rebooting" = "Rebooting %@…";
 "hint_record_location_format" = "Saves to %@";
 "session_label_mirror" = "Mirror";
 "session_label_new_display_res" = "New Display (%@)";
@@ -187,6 +195,15 @@
 "ctx_mirror_device" = "Mirror Device";
 "ctx_launch_another" = "Launch New Session";
 "ctx_record_session" = "Record Session";
+"ctx_copy_screenshot" = "Copy Screenshot";
+"ctx_save_screenshot" = "Save Screenshot";
+"ctx_utilities" = "Utilities";
+"ctx_install_apk" = "Install APK…";
+"ctx_send_file" = "Send File…";
+"ctx_toggle_screen" = "Wake / Sleep Screen";
+"ctx_open_dev_settings" = "Developer Settings";
+"ctx_reboot_device" = "Reboot Device";
+"ctx_rename_device" = "Rename Device…";
 "ctx_launch_profile" = "Launch Profile";
 "ctx_launch_profile_now" = "Launch Profile";
 "ctx_launch_on" = "Launch On";
@@ -215,7 +232,8 @@
 "wireless_pair_address_placeholder" = "192.168.1.42:37123";
 "wireless_pair_code_label" = "Pairing Code";
 "wireless_pair_code_placeholder" = "123456";
-"status_wireless_switched" = "Connected wirelessly at %@ — you can unplug USB.";
+"status_wireless_switched_title" = "Connected Wirelessly";
+"status_wireless_switched" = "%@ — you can unplug USB.";
 "status_wireless_connected" = "Connected to %@";
 "status_wireless_paired" = "Paired! Enter the Wireless Debugging port to connect.";
 "err_wireless_no_ip" = "Could not detect the device's Wi-Fi IP address. Check that Wi-Fi is connected.";
@@ -239,11 +257,11 @@
 "settings_recordings_folder" = "Save Folder";
 "btn_choose_folder" = "Choose…";
 "btn_reset" = "Reset";
-"settings_section_autolaunch" = "Auto-Launch on Connect";
+"settings_section_devices" = "Devices & Auto-Launch";
 "settings_autolaunch_off" = "Off";
-"settings_autolaunch_no_profiles" = "Create a profile to automatically launch it when a device connects.";
+"settings_autolaunch_no_profiles" = "Set custom nicknames above. Create a profile to also auto-launch on connect.";
 "settings_autolaunch_no_devices" = "Connect a device once for it to appear here.";
-"settings_autolaunch_footer" = "Automatically launches the selected profile whenever that device newly connects while Scrny is running.";
+"settings_autolaunch_footer" = "Customize device nicknames and optionally auto-launch a profile whenever a device connects.";
 "settings_profiles_empty" = "No Saved Profiles";
 "settings_profiles_select_hint" = "Select a profile or create a new one";
 "btn_create_profile" = "New Profile";
@@ -274,3 +292,7 @@
 
 /* Errors */
 "err_failed_to_run_adb" = "Failed to run adb devices";
+"err_screenshot_failed" = "Failed to capture screenshot";
+"err_apk_install_failed" = "Failed to install APK";
+"err_file_push_failed" = "Failed to send file";
+"err_file_transfer_failed" = "File Transfer Failed";

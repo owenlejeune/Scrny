@@ -4,7 +4,7 @@ import AppKit
 struct MainPopoverView: View {
     private enum Destination: Equatable {
         case root
-        case deviceOptions(String)
+        case deviceOptions(String, startRenaming: Bool)
         case wireless
     }
     
@@ -12,9 +12,12 @@ struct MainPopoverView: View {
     @Environment(\.openSettings) private var openSettings
     @State private var destination: Destination = .root
     
-    private var inspectedDevice: Device? {
-        guard case let .deviceOptions(deviceID) = destination else { return nil }
-        return monitor.devices.first(where: { $0.id == deviceID })
+    private var inspectedDevice: (device: Device, startRenaming: Bool)? {
+        guard case let .deviceOptions(deviceID, startRenaming) = destination,
+              let device = monitor.devices.first(where: { $0.id == deviceID }) else {
+            return nil
+        }
+        return (device, startRenaming)
     }
     
     private var totalContentRows: Int {
@@ -23,10 +26,11 @@ struct MainPopoverView: View {
     
     var body: some View {
         Group {
-            if let device = inspectedDevice {
+            if let inspected = inspectedDevice {
                 DeviceOptionsView(
                     monitor: monitor,
-                    device: device,
+                    device: inspected.device,
+                    startRenaming: inspected.startRenaming,
                     onBack: {
                         withAnimation(.easeInOut(duration: 0.18)) {
                             destination = .root
@@ -60,7 +64,7 @@ struct MainPopoverView: View {
         }
         .clipped()
         .onChange(of: monitor.devices) { _, devices in
-            if case let .deviceOptions(id) = destination, !devices.contains(where: { $0.id == id }) {
+            if case let .deviceOptions(id, _) = destination, !devices.contains(where: { $0.id == id }) {
                 withAnimation(.easeInOut(duration: 0.18)) {
                     destination = .root
                 }
@@ -151,28 +155,16 @@ struct MainPopoverView: View {
                 PopoverDivider()
             }
             
-            if let notice = monitor.wirelessNotice {
-                WirelessNoticeBanner(notice: notice) {
-                    withAnimation(.easeInOut(duration: 0.15)) {
-                        monitor.dismissWirelessNotice()
-                    }
-                }
-                .padding(.horizontal, 10)
-                .padding(.vertical, 8)
-                
-                PopoverDivider()
-            }
-            
-            if let recordingURL = monitor.lastRecordingURL {
-                RecordingSavedBanner(
-                    url: recordingURL,
-                    onReveal: {
-                        NSWorkspace.shared.activateFileViewerSelecting([recordingURL])
-                        monitor.dismissLastRecording()
+            if let banner = monitor.actionBanner {
+                ActionBannerView(
+                    banner: banner,
+                    onReveal: { url in
+                        NSWorkspace.shared.activateFileViewerSelecting([url])
+                        monitor.dismissActionBanner()
                     },
                     onDismiss: {
                         withAnimation(.easeInOut(duration: 0.15)) {
-                            monitor.dismissLastRecording()
+                            monitor.dismissActionBanner()
                         }
                     }
                 )
@@ -255,9 +247,19 @@ struct MainPopoverView: View {
                     SectionHeader(title: "section_active_sessions")
                     
                     ForEach(monitor.activeSessions) { session in
-                        ActiveSessionRow(session: session) {
-                            monitor.stopSession(session.id)
-                        }
+                        let matchingDevice = monitor.devices.first(where: { $0.id == session.deviceID })
+                        ActiveSessionRow(
+                            session: session,
+                            canScreenshot: matchingDevice?.isAvailable == true && monitor.adbPath != nil,
+                            onScreenshot: { saveToDisk in
+                                if let device = matchingDevice {
+                                    monitor.captureScreenshot(for: device, saveToDisk: saveToDisk)
+                                }
+                            },
+                            onStop: {
+                                monitor.stopSession(session.id)
+                            }
+                        )
                     }
                 }
                 .padding(.bottom, 6)
@@ -298,7 +300,12 @@ struct MainPopoverView: View {
                         systemImage: "smartphone",
                         onInspectOptions: {
                             withAnimation(.easeInOut(duration: 0.18)) {
-                                destination = .deviceOptions(device.id)
+                                destination = .deviceOptions(device.id, startRenaming: false)
+                            }
+                        },
+                        onRenameDevice: {
+                            withAnimation(.easeInOut(duration: 0.18)) {
+                                destination = .deviceOptions(device.id, startRenaming: true)
                             }
                         }
                     )
@@ -320,7 +327,12 @@ struct MainPopoverView: View {
                         systemImage: "display",
                         onInspectOptions: {
                             withAnimation(.easeInOut(duration: 0.18)) {
-                                destination = .deviceOptions(device.id)
+                                destination = .deviceOptions(device.id, startRenaming: false)
+                            }
+                        },
+                        onRenameDevice: {
+                            withAnimation(.easeInOut(duration: 0.18)) {
+                                destination = .deviceOptions(device.id, startRenaming: true)
                             }
                         }
                     )
@@ -352,89 +364,61 @@ struct MainPopoverView: View {
     }
 }
 
-private struct WirelessNoticeBanner: View {
-    let notice: WirelessNotice
-    let onDismiss: () -> Void
-    
-    var body: some View {
-        HStack(spacing: 8) {
-            Image(systemName: notice.isError ? "exclamationmark.triangle.fill" : "wifi")
-                .font(.system(size: 13))
-                .foregroundStyle(notice.isError ? Color.orange : Color.green)
-                .frame(width: 22, height: 22)
-            
-            Text(notice.message)
-                .font(.system(size: 11.5))
-                .foregroundStyle(.primary)
-                .lineLimit(3)
-                .fixedSize(horizontal: false, vertical: true)
-            
-            Spacer(minLength: 4)
-            
-            CircularIconButton(
-                systemImage: "xmark",
-                size: 20,
-                iconSize: 9.5,
-                tint: .secondary,
-                action: onDismiss
-            )
-            .help(Text("btn_dismiss"))
-        }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 7)
-        .background(
-            RoundedRectangle(cornerRadius: 8, style: .continuous)
-                .fill((notice.isError ? Color.orange : Color.green).opacity(0.08))
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 8, style: .continuous)
-                .strokeBorder((notice.isError ? Color.orange : Color.green).opacity(0.2), lineWidth: 0.5)
-        )
-    }
-}
-
-private struct RecordingSavedBanner: View {
-    let url: URL
-    let onReveal: () -> Void
+private struct ActionBannerView: View {
+    let banner: ActionBanner
+    let onReveal: (URL) -> Void
     let onDismiss: () -> Void
     
     @State private var isHoveringReveal = false
     
+    private var tintColor: Color {
+        if banner.isError {
+            return .orange
+        }
+        return banner.revealURL != nil ? .accentColor : .green
+    }
+    
     var body: some View {
         HStack(spacing: 8) {
-            Image(systemName: "film.fill")
+            Image(systemName: banner.icon)
                 .font(.system(size: 13))
-                .foregroundStyle(Color.accentColor)
+                .foregroundStyle(tintColor)
                 .frame(width: 22, height: 22)
             
             VStack(alignment: .leading, spacing: 1) {
-                Text("status_recording_saved")
+                Text(banner.title)
                     .font(.system(size: 12, weight: .semibold))
                     .foregroundStyle(.primary)
+                    .fixedSize(horizontal: false, vertical: true)
                 
-                Text(url.lastPathComponent)
-                    .font(.system(size: 10.5))
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
+                if let subtitle = banner.subtitle {
+                    Text(subtitle)
+                        .font(.system(size: 10.5))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(2)
+                        .truncationMode(.middle)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
             }
             
             Spacer(minLength: 4)
             
-            Button(action: onReveal) {
-                Text("btn_reveal_in_finder")
-                    .font(.system(size: 11, weight: .medium))
-                    .foregroundStyle(.primary)
-                    .padding(.horizontal, 7)
-                    .padding(.vertical, 3)
-                    .background(
-                        Capsule()
-                            .fill(Color.primary.opacity(isHoveringReveal ? 0.14 : 0.08))
-                    )
-            }
-            .buttonStyle(.plain)
-            .onHover { hovering in
-                isHoveringReveal = hovering
+            if let url = banner.revealURL {
+                Button(action: { onReveal(url) }) {
+                    Text("btn_reveal_in_finder")
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundStyle(.primary)
+                        .padding(.horizontal, 7)
+                        .padding(.vertical, 3)
+                        .background(
+                            Capsule()
+                                .fill(Color.primary.opacity(isHoveringReveal ? 0.14 : 0.08))
+                        )
+                }
+                .buttonStyle(.plain)
+                .onHover { hovering in
+                    isHoveringReveal = hovering
+                }
             }
             
             CircularIconButton(
@@ -450,24 +434,26 @@ private struct RecordingSavedBanner: View {
         .padding(.vertical, 7)
         .background(
             RoundedRectangle(cornerRadius: 8, style: .continuous)
-                .fill(Color.accentColor.opacity(0.08))
+                .fill(tintColor.opacity(0.08))
         )
         .overlay(
             RoundedRectangle(cornerRadius: 8, style: .continuous)
-                .strokeBorder(Color.accentColor.opacity(0.18), lineWidth: 0.5)
+                .strokeBorder(tintColor.opacity(0.2), lineWidth: 0.5)
         )
     }
 }
 
 private struct ActiveSessionRow: View {
     let session: ScrcpySession
+    let canScreenshot: Bool
+    let onScreenshot: (Bool) -> Void
     let onStop: () -> Void
     
     @State private var isHoveringRow = false
     @State private var isHoveringStop = false
     
     var body: some View {
-        HStack(spacing: 8) {
+        HStack(spacing: 6) {
             if session.recordingURL != nil {
                 Image(systemName: "record.circle.fill")
                     .font(.system(size: 10))
@@ -493,6 +479,20 @@ private struct ActiveSessionRow: View {
             }
             
             Spacer(minLength: 4)
+            
+            if canScreenshot && isHoveringRow {
+                CircularIconButton(
+                    systemImage: "camera.viewfinder",
+                    size: 22,
+                    iconSize: 10.5,
+                    tint: .secondary,
+                    action: {
+                        onScreenshot(false)
+                    }
+                )
+                .help(Text("ctx_copy_screenshot"))
+                .transition(.opacity)
+            }
             
             Button(action: onStop) {
                 Image(systemName: "stop.fill")
@@ -520,7 +520,23 @@ private struct ActiveSessionRow: View {
         )
         .padding(.horizontal, 6)
         .onHover { hovering in
-            isHoveringRow = hovering
+            withAnimation(.easeInOut(duration: 0.12)) {
+                isHoveringRow = hovering
+            }
+        }
+        .contextMenu {
+            if canScreenshot {
+                Button(action: { onScreenshot(false) }) {
+                    Label("ctx_copy_screenshot", systemImage: "camera.viewfinder")
+                }
+                Button(action: { onScreenshot(true) }) {
+                    Label("ctx_save_screenshot", systemImage: "photo")
+                }
+                Divider()
+            }
+            Button(role: .destructive, action: onStop) {
+                Label("help_stop_session", systemImage: "stop.fill")
+            }
         }
     }
 }
@@ -547,7 +563,7 @@ private struct ProfileMenuRow: View {
                         Button(action: {
                             monitor.launchProfile(profile, for: device)
                         }) {
-                            Label(device.shortName, systemImage: device.isEmulator ? "display" : "smartphone")
+                            Label(monitor.displayName(for: device), systemImage: device.isEmulator ? "display" : "smartphone")
                         }
                     }
                 } label: {
@@ -581,14 +597,14 @@ private struct ProfileMenuRow: View {
                         monitor.launchProfile(profile, for: device)
                     }) {
                         Label(
-                            String(format: NSLocalizedString("ctx_launch_on_device", comment: ""), device.shortName),
+                            String(format: NSLocalizedString("ctx_launch_on_device", comment: ""), monitor.displayName(for: device)),
                             systemImage: "play.fill"
                         )
                     }
                 } else {
                     Menu("ctx_launch_on") {
                         ForEach(availableDevices) { device in
-                            Button(device.shortName) {
+                            Button(monitor.displayName(for: device)) {
                                 monitor.launchProfile(profile, for: device)
                             }
                         }
@@ -650,7 +666,7 @@ private struct ProfileMenuRow: View {
     
     private var profileHelpText: Text {
         if let device = availableDevices.first, availableDevices.count == 1, monitor.scrcpyPath != nil {
-            return Text(String(format: NSLocalizedString("help_launch_profile_on", comment: ""), profile.name, device.shortName))
+            return Text(String(format: NSLocalizedString("help_launch_profile_on", comment: ""), profile.name, monitor.displayName(for: device)))
         }
         if availableDevices.count > 1, monitor.scrcpyPath != nil {
             return Text("help_choose_device_profile")

@@ -3,21 +3,35 @@ import SwiftUI
 struct DeviceOptionsView: View {
     @ObservedObject var monitor: DeviceMonitor
     let device: Device
+    let startRenaming: Bool
     let onBack: () -> Void
     
     @ObservedObject var options: DeviceOptions
     @State private var isSavingProfile = false
     @State private var isPickingApp = false
+    @State private var isRenamingDevice = false
     @State private var isAdvancedExpanded = false
     @State private var newProfileName = ""
+    @State private var nicknameDraft = ""
     @State private var bodyContentHeight: CGFloat = 0
     @FocusState private var isProfileNameFocused: Bool
+    @FocusState private var isNicknameFocused: Bool
     
-    init(monitor: DeviceMonitor, device: Device, onBack: @escaping () -> Void) {
+    init(
+        monitor: DeviceMonitor,
+        device: Device,
+        startRenaming: Bool = false,
+        onBack: @escaping () -> Void
+    ) {
         self.monitor = monitor
         self.device = device
+        self.startRenaming = startRenaming
         self.onBack = onBack
         self.options = monitor.options(for: device.id)
+    }
+    
+    private var deviceName: String {
+        monitor.displayName(for: device)
     }
     
     private var deviceSessions: [ScrcpySession] {
@@ -65,6 +79,9 @@ struct DeviceOptionsView: View {
         .clipped()
         .onAppear {
             monitor.fetchDisplays(for: device)
+            if startRenaming {
+                beginRenaming()
+            }
         }
     }
     
@@ -77,7 +94,9 @@ struct DeviceOptionsView: View {
                     iconSize: 11,
                     tint: .primary,
                     action: {
-                        if isSavingProfile {
+                        if isRenamingDevice {
+                            cancelRenaming()
+                        } else if isSavingProfile {
                             cancelSavingProfile()
                         } else {
                             onBack()
@@ -88,7 +107,7 @@ struct DeviceOptionsView: View {
                 .help(Text("help_back"))
                 
                 VStack(alignment: .leading, spacing: 0) {
-                    Text(device.shortName)
+                    Text(deviceName)
                         .font(.system(size: 13, weight: .semibold))
                         .foregroundStyle(.primary)
                         .lineLimit(1)
@@ -102,6 +121,22 @@ struct DeviceOptionsView: View {
                 }
                 
                 Spacer(minLength: 4)
+                
+                CircularIconButton(
+                    systemImage: "pencil",
+                    size: 24,
+                    iconSize: 11,
+                    tint: .secondary,
+                    isHighlighted: isRenamingDevice,
+                    action: {
+                        if isRenamingDevice {
+                            cancelRenaming()
+                        } else {
+                            beginRenaming()
+                        }
+                    }
+                )
+                .help(Text("ctx_rename_device"))
                 
                 if options.hasCustomOptions {
                     CircularIconButton(
@@ -121,6 +156,36 @@ struct DeviceOptionsView: View {
             .padding(.horizontal, 10)
             .padding(.top, 10)
             .padding(.bottom, 8)
+            
+            if isRenamingDevice {
+                HStack(spacing: 6) {
+                    TextField(device.shortName, text: $nicknameDraft)
+                        .textFieldStyle(.roundedBorder)
+                        .controlSize(.small)
+                        .focused($isNicknameFocused)
+                        .onSubmit {
+                            commitNickname()
+                        }
+                    
+                    Button("btn_save") {
+                        commitNickname()
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.small)
+                    
+                    CircularIconButton(
+                        systemImage: "xmark",
+                        size: 22,
+                        iconSize: 10,
+                        tint: .secondary,
+                        action: cancelRenaming
+                    )
+                    .help(Text("btn_cancel"))
+                }
+                .padding(.horizontal, 12)
+                .padding(.bottom, 8)
+                .transition(.opacity)
+            }
             
             PopoverDivider()
             
@@ -874,6 +939,29 @@ struct DeviceOptionsView: View {
             newProfileName = ""
             isSavingProfile = false
             isProfileNameFocused = false
+        }
+    }
+    
+    private func beginRenaming() {
+        nicknameDraft = monitor.settings.deviceNicknames[device.id] ?? ""
+        withAnimation(.easeInOut(duration: 0.15)) {
+            isRenamingDevice = true
+            isNicknameFocused = true
+        }
+    }
+    
+    private func commitNickname() {
+        monitor.settings.setNickname(nicknameDraft, for: device.id)
+        withAnimation(.easeInOut(duration: 0.15)) {
+            isRenamingDevice = false
+            isNicknameFocused = false
+        }
+    }
+    
+    private func cancelRenaming() {
+        withAnimation(.easeInOut(duration: 0.15)) {
+            isRenamingDevice = false
+            isNicknameFocused = false
         }
     }
 }

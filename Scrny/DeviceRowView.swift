@@ -1,27 +1,36 @@
 import SwiftUI
 import AppKit
+import UniformTypeIdentifiers
 
 struct DeviceRowView: View {
     @ObservedObject var monitor: DeviceMonitor
     let device: Device
     let systemImage: String
     let onInspectOptions: () -> Void
+    let onRenameDevice: () -> Void
     
     @ObservedObject var options: DeviceOptions
     @State private var isHoveringRow = false
     @State private var isHoveringProfilesMenu = false
+    @State private var isDropTargeted = false
     
     init(
         monitor: DeviceMonitor,
         device: Device,
         systemImage: String,
-        onInspectOptions: @escaping () -> Void
+        onInspectOptions: @escaping () -> Void,
+        onRenameDevice: @escaping () -> Void
     ) {
         self.monitor = monitor
         self.device = device
         self.systemImage = systemImage
         self.onInspectOptions = onInspectOptions
+        self.onRenameDevice = onRenameDevice
         self.options = monitor.options(for: device.id)
+    }
+    
+    private var deviceName: String {
+        monitor.displayName(for: device)
     }
     
     private var deviceSessions: [ScrcpySession] {
@@ -32,12 +41,16 @@ struct DeviceRowView: View {
         deviceSessions.count
     }
     
-    private var isSwitchingToWireless: Bool {
-        monitor.switchingToWirelessDeviceIDs.contains(device.id)
+    private var isBusy: Bool {
+        monitor.isDeviceBusy(device.id)
     }
     
     private var canInteract: Bool {
         device.isAvailable && monitor.scrcpyPath != nil
+    }
+    
+    private var canUseADB: Bool {
+        device.isAvailable && monitor.adbPath != nil
     }
     
     var body: some View {
@@ -52,14 +65,14 @@ struct DeviceRowView: View {
                             .fill(badgeBackground)
                             .frame(width: 28, height: 28)
                         
-                        Image(systemName: systemImage)
+                        Image(systemName: isDropTargeted ? "arrow.down.doc.fill" : systemImage)
                             .font(.system(size: 13, weight: .medium))
                             .foregroundStyle(badgeForeground)
                     }
                     
                     VStack(alignment: .leading, spacing: 1) {
                         HStack(spacing: 4) {
-                            Text(device.shortName)
+                            Text(deviceName)
                                 .font(.system(size: 13, weight: .medium))
                                 .foregroundStyle(device.isAvailable ? .primary : .secondary)
                                 .lineLimit(1)
@@ -77,11 +90,11 @@ struct DeviceRowView: View {
                     
                     Spacer(minLength: 4)
                     
-                    if isSwitchingToWireless {
+                    if isBusy {
                         ProgressView()
                             .controlSize(.mini)
                             .frame(width: 18, height: 18)
-                    } else if canInteract && isHoveringRow {
+                    } else if canInteract && isHoveringRow && !isDropTargeted {
                         Image(systemName: activeCount > 0 ? "plus" : "play.fill")
                             .font(.system(size: 10.5, weight: .semibold))
                             .foregroundStyle(.secondary)
@@ -141,13 +154,21 @@ struct DeviceRowView: View {
         .padding(.vertical, 6)
         .background(
             RoundedRectangle(cornerRadius: 8, style: .continuous)
-                .fill(isHoveringRow ? Color.primary.opacity(0.08) : Color.clear)
+                .fill(rowBackground)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                .strokeBorder(isDropTargeted ? Color.accentColor : Color.clear, lineWidth: 1.5)
         )
         .padding(.horizontal, 6)
         .onHover { hovering in
             withAnimation(.easeInOut(duration: 0.12)) {
                 isHoveringRow = hovering
             }
+        }
+        .onDrop(of: [.fileURL], isTargeted: $isDropTargeted) { providers in
+            guard canUseADB else { return false }
+            return handleDrop(providers: providers)
         }
         .contextMenu {
             if canInteract {
@@ -179,6 +200,54 @@ struct DeviceRowView: View {
                 }
             }
             
+            if canUseADB {
+                Button(action: {
+                    monitor.captureScreenshot(for: device, saveToDisk: false)
+                }) {
+                    Label("ctx_copy_screenshot", systemImage: "camera.viewfinder")
+                }
+                .disabled(isBusy)
+                
+                Menu("ctx_utilities") {
+                    Button(action: {
+                        monitor.captureScreenshot(for: device, saveToDisk: true)
+                    }) {
+                        Label("ctx_save_screenshot", systemImage: "photo")
+                    }
+                    
+                    Divider()
+                    
+                    Button(action: pickAndInstallAPK) {
+                        Label("ctx_install_apk", systemImage: "shippingbox")
+                    }
+                    
+                    Button(action: pickAndSendFiles) {
+                        Label("ctx_send_file", systemImage: "arrow.up.doc")
+                    }
+                    
+                    Divider()
+                    
+                    Button(action: {
+                        monitor.toggleDevicePower(for: device)
+                    }) {
+                        Label("ctx_toggle_screen", systemImage: "power")
+                    }
+                    
+                    Button(action: {
+                        monitor.openDeveloperSettings(for: device)
+                    }) {
+                        Label("ctx_open_dev_settings", systemImage: "wrench.and.screwdriver")
+                    }
+                    
+                    Button(role: .destructive, action: {
+                        monitor.rebootDevice(for: device)
+                    }) {
+                        Label("ctx_reboot_device", systemImage: "arrow.clockwise")
+                    }
+                }
+                .disabled(isBusy)
+            }
+            
             Button(action: {
                 monitor.selectedDeviceID = device.id
                 onInspectOptions()
@@ -186,13 +255,13 @@ struct DeviceRowView: View {
                 Label("ctx_launch_options", systemImage: "slider.horizontal.3")
             }
             
-            if device.isUSB && device.isAvailable && monitor.adbPath != nil {
+            if device.isUSB && canUseADB {
                 Button(action: {
                     monitor.switchToWireless(device: device)
                 }) {
                     Label("ctx_switch_to_wireless", systemImage: "wifi")
                 }
-                .disabled(isSwitchingToWireless)
+                .disabled(isBusy)
             }
             
             if device.isWireless && monitor.adbPath != nil {
@@ -219,6 +288,13 @@ struct DeviceRowView: View {
             Divider()
             
             Button(action: {
+                monitor.selectedDeviceID = device.id
+                onRenameDevice()
+            }) {
+                Label("ctx_rename_device", systemImage: "pencil")
+            }
+            
+            Button(action: {
                 NSPasteboard.general.clearContents()
                 NSPasteboard.general.setString(device.serial, forType: .string)
             }) {
@@ -237,7 +313,12 @@ struct DeviceRowView: View {
     
     @ViewBuilder
     private var subtitleView: some View {
-        if activeCount > 0 {
+        if isDropTargeted {
+            Text("status_drop_to_send")
+                .font(.system(size: 11, weight: .medium))
+                .foregroundStyle(Color.accentColor)
+                .lineLimit(1)
+        } else if activeCount > 0 {
             HStack(spacing: 4) {
                 Circle()
                     .fill(Color.green)
@@ -275,8 +356,15 @@ struct DeviceRowView: View {
         }
     }
     
+    private var rowBackground: Color {
+        if isDropTargeted {
+            return Color.accentColor.opacity(0.12)
+        }
+        return isHoveringRow ? Color.primary.opacity(0.08) : Color.clear
+    }
+    
     private var badgeBackground: Color {
-        if activeCount > 0 {
+        if isDropTargeted || activeCount > 0 {
             return .accentColor
         }
         if !device.isAvailable {
@@ -286,7 +374,7 @@ struct DeviceRowView: View {
     }
     
     private var badgeForeground: Color {
-        if activeCount > 0 {
+        if isDropTargeted || activeCount > 0 {
             return .white
         }
         return device.isAvailable ? .primary : .secondary
@@ -300,8 +388,65 @@ struct DeviceRowView: View {
             return Text("err_scrcpy_not_found")
         }
         if activeCount > 0 {
-            return Text(String(format: NSLocalizedString("help_launch_another", comment: ""), device.shortName))
+            return Text(String(format: NSLocalizedString("help_launch_another", comment: ""), deviceName))
         }
-        return Text(String(format: NSLocalizedString("help_mirror_device", comment: ""), device.shortName))
+        return Text(String(format: NSLocalizedString("help_mirror_device", comment: ""), deviceName))
+    }
+    
+    private func handleDrop(providers: [NSItemProvider]) -> Bool {
+        let matching = providers.filter { $0.hasItemConformingToTypeIdentifier(UTType.fileURL.identifier) }
+        guard !matching.isEmpty else { return false }
+        
+        let group = DispatchGroup()
+        var urls: [URL] = []
+        let lock = NSLock()
+        
+        for provider in matching {
+            group.enter()
+            provider.loadItem(forTypeIdentifier: UTType.fileURL.identifier, options: nil) { item, _ in
+                defer { group.leave() }
+                if let data = item as? Data, let url = URL(dataRepresentation: data, relativeTo: nil) {
+                    lock.lock()
+                    urls.append(url)
+                    lock.unlock()
+                } else if let url = item as? URL {
+                    lock.lock()
+                    urls.append(url)
+                    lock.unlock()
+                }
+            }
+        }
+        
+        group.notify(queue: .main) {
+            if !urls.isEmpty {
+                monitor.handleFiles(urls, for: device)
+            }
+        }
+        return true
+    }
+    
+    private func pickAndInstallAPK() {
+        NSApp.activate()
+        let panel = NSOpenPanel()
+        panel.canChooseFiles = true
+        panel.canChooseDirectories = false
+        panel.allowsMultipleSelection = true
+        if let apkType = UTType(filenameExtension: "apk") {
+            panel.allowedContentTypes = [apkType]
+        }
+        if panel.runModal() == .OK, !panel.urls.isEmpty {
+            monitor.handleFiles(panel.urls, for: device)
+        }
+    }
+    
+    private func pickAndSendFiles() {
+        NSApp.activate()
+        let panel = NSOpenPanel()
+        panel.canChooseFiles = true
+        panel.canChooseDirectories = false
+        panel.allowsMultipleSelection = true
+        if panel.runModal() == .OK, !panel.urls.isEmpty {
+            monitor.handleFiles(panel.urls, for: device)
+        }
     }
 }

@@ -97,50 +97,61 @@ private struct GeneralSettingsTab: View {
             }
             
             Section {
-                if monitor.profiles.isEmpty {
-                    Text("settings_autolaunch_no_profiles")
-                        .font(.callout)
-                        .foregroundStyle(.secondary)
-                } else if sortedKnownDevices.isEmpty {
+                if sortedKnownDevices.isEmpty {
                     Text("settings_autolaunch_no_devices")
                         .font(.callout)
                         .foregroundStyle(.secondary)
                 } else {
                     ForEach(sortedKnownDevices, id: \.id) { entry in
-                        HStack {
-                            VStack(alignment: .leading, spacing: 1) {
-                                Text(entry.name)
-                                    .font(.system(size: 13))
+                        HStack(spacing: 10) {
+                            VStack(alignment: .leading, spacing: 2) {
+                                TextField(
+                                    entry.name,
+                                    text: Binding(
+                                        get: { settings.deviceNicknames[entry.id] ?? "" },
+                                        set: { settings.setNickname($0, for: entry.id) }
+                                    )
+                                )
+                                .textFieldStyle(.roundedBorder)
+                                .controlSize(.small)
+                                .frame(width: 170)
+                                
                                 Text(entry.id)
-                                    .font(.system(size: 11, design: .monospaced))
+                                    .font(.system(size: 10.5, design: .monospaced))
                                     .foregroundStyle(.secondary)
                             }
                             
                             Spacer()
                             
-                            Picker(
-                                "",
-                                selection: Binding<UUID?>(
-                                    get: { settings.autoLaunchProfilesByDevice[entry.id] },
-                                    set: { settings.setAutoLaunchProfile($0, for: entry.id) }
-                                )
-                            ) {
-                                Text("settings_autolaunch_off").tag(UUID?.none)
-                                ForEach(monitor.profiles) { profile in
-                                    Text(profile.name).tag(Optional(profile.id))
+                            if !monitor.profiles.isEmpty {
+                                Picker(
+                                    "",
+                                    selection: Binding<UUID?>(
+                                        get: { settings.autoLaunchProfilesByDevice[entry.id] },
+                                        set: { settings.setAutoLaunchProfile($0, for: entry.id) }
+                                    )
+                                ) {
+                                    Text("settings_autolaunch_off").tag(UUID?.none)
+                                    ForEach(monitor.profiles) { profile in
+                                        Text(profile.name).tag(Optional(profile.id))
+                                    }
                                 }
+                                .labelsHidden()
+                                .frame(width: 160)
                             }
-                            .labelsHidden()
-                            .frame(width: 170)
                         }
                     }
                 }
             } header: {
-                Text("settings_section_autolaunch")
+                Text("settings_section_devices")
             } footer: {
-                Text("settings_autolaunch_footer")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                Text(
+                    monitor.profiles.isEmpty
+                        ? LocalizedStringKey("settings_autolaunch_no_profiles")
+                        : LocalizedStringKey("settings_autolaunch_footer")
+                )
+                .font(.caption)
+                .foregroundStyle(.secondary)
             }
         }
         .formStyle(.grouped)
