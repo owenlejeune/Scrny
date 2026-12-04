@@ -1,5 +1,4 @@
 import SwiftUI
-import AppKit
 
 struct PopoverDivider: View {
     var body: some View {
@@ -131,9 +130,7 @@ struct ActionBannerView: View {
     @State private var didCopyLog = false
     
     private var tintColor: Color {
-        if banner.isError {
-            return .orange
-        }
+        if banner.isError { return .orange }
         return banner.revealURL != nil ? .accentColor : .green
     }
     
@@ -180,8 +177,7 @@ struct ActionBannerView: View {
                 }
             } else if let logText = banner.copyLogText {
                 Button(action: {
-                    NSPasteboard.general.clearContents()
-                    NSPasteboard.general.setString(logText, forType: .string)
+                    ClipboardService.copyString(logText)
                     withAnimation(.easeInOut(duration: 0.12)) {
                         didCopyLog = true
                     }
@@ -233,5 +229,92 @@ struct ActionBannerView: View {
             RoundedRectangle(cornerRadius: 8, style: .continuous)
                 .strokeBorder(tintColor.opacity(0.2), lineWidth: 0.5)
         )
+    }
+}
+
+struct OptionToggleRow: View {
+    let title: LocalizedStringKey
+    let systemImage: String
+    @Binding var isOn: Bool
+    
+    var body: some View {
+        HStack(spacing: 8) {
+            Image(systemName: systemImage)
+                .font(.system(size: 12, weight: .medium))
+                .foregroundStyle(.secondary)
+                .frame(width: 16, alignment: .center)
+            
+            Text(title)
+                .font(.system(size: 13))
+                .foregroundStyle(.primary)
+                .lineLimit(1)
+            
+            Spacer(minLength: 8)
+            
+            Toggle("", isOn: $isOn)
+                .labelsHidden()
+                .toggleStyle(.switch)
+                .controlSize(.mini)
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 5)
+    }
+}
+
+struct SubOptionToggleRow: View {
+    let title: LocalizedStringKey
+    let helpKey: LocalizedStringKey
+    @Binding var isOn: Bool
+    
+    var body: some View {
+        HStack(spacing: 8) {
+            Text(title)
+                .font(.system(size: 12))
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+            
+            Spacer(minLength: 8)
+            
+            Toggle("", isOn: $isOn)
+                .labelsHidden()
+                .toggleStyle(.switch)
+                .controlSize(.mini)
+        }
+        .help(Text(helpKey))
+    }
+}
+
+struct OptionPickerRow<SelectionValue: Hashable, Content: View>: View {
+    let title: LocalizedStringKey
+    let systemImage: String
+    let helpKey: LocalizedStringKey
+    @Binding var selection: SelectionValue
+    @ViewBuilder let content: () -> Content
+    
+    var body: some View {
+        HStack(spacing: 8) {
+            Image(systemName: systemImage)
+                .font(.system(size: 12, weight: .medium))
+                .foregroundStyle(.secondary)
+                .frame(width: 16, alignment: .center)
+            
+            Text(title)
+                .font(.system(size: 12.5))
+                .foregroundStyle(.primary)
+                .lineLimit(1)
+            
+            Spacer(minLength: 8)
+            
+            Picker("", selection: $selection) {
+                content()
+            }
+            .labelsHidden()
+            .pickerStyle(.menu)
+            .controlSize(.small)
+            .fixedSize()
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 4)
+        .help(Text(helpKey))
     }
 }

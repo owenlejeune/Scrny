@@ -1,44 +1,27 @@
 import SwiftUI
-import AppKit
 import UniformTypeIdentifiers
 
 struct DeviceRowView: View {
-    @ObservedObject var monitor: DeviceMonitor
+    let monitor: DeviceMonitor
     let device: Device
     let systemImage: String
     let onInspectOptions: () -> Void
     let onRenameDevice: () -> Void
     
-    @ObservedObject var options: DeviceOptions
+    private var options: DeviceOptions {
+        monitor.options(for: device.id)
+    }
+    
     @State private var isHoveringRow = false
     @State private var isHoveringProfilesMenu = false
     @State private var isDropTargeted = false
-    
-    init(
-        monitor: DeviceMonitor,
-        device: Device,
-        systemImage: String,
-        onInspectOptions: @escaping () -> Void,
-        onRenameDevice: @escaping () -> Void
-    ) {
-        self.monitor = monitor
-        self.device = device
-        self.systemImage = systemImage
-        self.onInspectOptions = onInspectOptions
-        self.onRenameDevice = onRenameDevice
-        self.options = monitor.options(for: device.id)
-    }
     
     private var deviceName: String {
         monitor.displayName(for: device)
     }
     
-    private var deviceSessions: [ScrcpySession] {
-        monitor.sessions(for: device.id)
-    }
-    
     private var activeCount: Int {
-        deviceSessions.count
+        monitor.sessions(for: device.id).count
     }
     
     private var isBusy: Bool {
@@ -168,7 +151,9 @@ struct DeviceRowView: View {
         }
         .onDrop(of: [.fileURL], isTargeted: $isDropTargeted) { providers in
             guard canUseADB else { return false }
-            return handleDrop(providers: providers)
+            return FileDropLoader.extractFileURLs(from: providers) { urls in
+                monitor.handleFiles(urls, for: device)
+            }
         }
         .contextMenu {
             if canInteract {
@@ -182,7 +167,7 @@ struct DeviceRowView: View {
                 }
                 
                 Button(action: {
-                    var config = options.configuration
+                    var config = options.config
                     config.recordSession = true
                     monitor.launchScrcpy(for: device, configuration: config)
                 }) {
@@ -217,11 +202,17 @@ struct DeviceRowView: View {
                     
                     Divider()
                     
-                    Button(action: pickAndInstallAPK) {
+                    Button(action: {
+                        let urls = FilePicker.chooseFiles(allowedExtensions: ["apk"])
+                        if !urls.isEmpty { monitor.handleFiles(urls, for: device) }
+                    }) {
                         Label("ctx_install_apk", systemImage: "shippingbox")
                     }
                     
-                    Button(action: pickAndSendFiles) {
+                    Button(action: {
+                        let urls = FilePicker.chooseFiles()
+                        if !urls.isEmpty { monitor.handleFiles(urls, for: device) }
+                    }) {
                         Label("ctx_send_file", systemImage: "arrow.up.doc")
                     }
                     
@@ -295,8 +286,7 @@ struct DeviceRowView: View {
             }
             
             Button(action: {
-                NSPasteboard.general.clearContents()
-                NSPasteboard.general.setString(device.serial, forType: .string)
+                ClipboardService.copyString(device.serial)
             }) {
                 Label("ctx_copy_serial", systemImage: "doc.on.doc")
             }
@@ -391,62 +381,5 @@ struct DeviceRowView: View {
             return Text(String(format: NSLocalizedString("help_launch_another", comment: ""), deviceName))
         }
         return Text(String(format: NSLocalizedString("help_mirror_device", comment: ""), deviceName))
-    }
-    
-    private func handleDrop(providers: [NSItemProvider]) -> Bool {
-        let matching = providers.filter { $0.hasItemConformingToTypeIdentifier(UTType.fileURL.identifier) }
-        guard !matching.isEmpty else { return false }
-        
-        let group = DispatchGroup()
-        var urls: [URL] = []
-        let lock = NSLock()
-        
-        for provider in matching {
-            group.enter()
-            provider.loadItem(forTypeIdentifier: UTType.fileURL.identifier, options: nil) { item, _ in
-                defer { group.leave() }
-                if let data = item as? Data, let url = URL(dataRepresentation: data, relativeTo: nil) {
-                    lock.lock()
-                    urls.append(url)
-                    lock.unlock()
-                } else if let url = item as? URL {
-                    lock.lock()
-                    urls.append(url)
-                    lock.unlock()
-                }
-            }
-        }
-        
-        group.notify(queue: .main) {
-            if !urls.isEmpty {
-                monitor.handleFiles(urls, for: device)
-            }
-        }
-        return true
-    }
-    
-    private func pickAndInstallAPK() {
-        NSApp.activate()
-        let panel = NSOpenPanel()
-        panel.canChooseFiles = true
-        panel.canChooseDirectories = false
-        panel.allowsMultipleSelection = true
-        if let apkType = UTType(filenameExtension: "apk") {
-            panel.allowedContentTypes = [apkType]
-        }
-        if panel.runModal() == .OK, !panel.urls.isEmpty {
-            monitor.handleFiles(panel.urls, for: device)
-        }
-    }
-    
-    private func pickAndSendFiles() {
-        NSApp.activate()
-        let panel = NSOpenPanel()
-        panel.canChooseFiles = true
-        panel.canChooseDirectories = false
-        panel.allowsMultipleSelection = true
-        if panel.runModal() == .OK, !panel.urls.isEmpty {
-            monitor.handleFiles(panel.urls, for: device)
-        }
     }
 }

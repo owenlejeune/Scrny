@@ -3,8 +3,8 @@ import AppKit
 import Carbon.HIToolbox
 
 struct SettingsView: View {
-    @ObservedObject var settings: AppSettings
-    @ObservedObject var monitor: DeviceMonitor
+    let settings: AppSettings
+    let monitor: DeviceMonitor
     
     var body: some View {
         TabView {
@@ -28,8 +28,8 @@ struct SettingsView: View {
 }
 
 private struct GeneralSettingsTab: View {
-    @ObservedObject var settings: AppSettings
-    @ObservedObject var monitor: DeviceMonitor
+    @Bindable var settings: AppSettings
+    let monitor: DeviceMonitor
     
     private var sortedKnownDevices: [(id: String, name: String)] {
         var combined = settings.knownDevices
@@ -76,7 +76,9 @@ private struct GeneralSettingsTab: View {
                             .truncationMode(.middle)
                         
                         Button("btn_choose_folder") {
-                            chooseRecordingsFolder()
+                            if let url = FilePicker.chooseDirectory(initialURL: settings.resolvedRecordingsDirectory) {
+                                settings.recordingsDirectoryPath = url.path
+                            }
                         }
                         .controlSize(.small)
                         
@@ -154,6 +156,7 @@ private struct GeneralSettingsTab: View {
                 .font(.caption)
                 .foregroundStyle(.secondary)
             }
+            
             Section {
                 LabeledContent("settings_shortcuts_app_label") {
                     Button("btn_open_shortcuts") {
@@ -176,22 +179,10 @@ private struct GeneralSettingsTab: View {
             settings.refreshLaunchAtLoginStatus()
         }
     }
-    
-    private func chooseRecordingsFolder() {
-        let panel = NSOpenPanel()
-        panel.canChooseFiles = false
-        panel.canChooseDirectories = true
-        panel.canCreateDirectories = true
-        panel.allowsMultipleSelection = false
-        panel.directoryURL = settings.resolvedRecordingsDirectory
-        if panel.runModal() == .OK, let url = panel.url {
-            settings.recordingsDirectoryPath = url.path
-        }
-    }
 }
 
 private struct ProfilesSettingsTab: View {
-    @ObservedObject var monitor: DeviceMonitor
+    let monitor: DeviceMonitor
     @State private var selectedProfileID: UUID? = nil
     
     private var selectedIndex: Int? {
@@ -303,12 +294,8 @@ private struct ProfilesSettingsTab: View {
                let profile = monitor.profiles.first(where: { $0.id == id }) {
                 ProfileDetailEditor(
                     profile: Binding(
-                        get: {
-                            monitor.profiles.first(where: { $0.id == id }) ?? profile
-                        },
-                        set: { updated in
-                            monitor.updateProfile(updated)
-                        }
+                        get: { monitor.profiles.first(where: { $0.id == id }) ?? profile },
+                        set: { updated in monitor.updateProfile(updated) }
                     )
                 )
             } else {
@@ -368,7 +355,7 @@ private struct ProfileDetailEditor: View {
     
     private var cliPreview: String {
         let recordingPlaceholder = profile.configuration.recordSession
-            ? "~/Movies/Scrny/recording.\(profile.configuration.recordFormat)"
+            ? "~/Movies/Scrny/recording.\(profile.configuration.recordFormat.rawValue)"
             : nil
         let args = profile.configuration.scrcpyArguments(recordingPath: recordingPlaceholder)
         return args.isEmpty ? "scrcpy" : "scrcpy " + args.joined(separator: " ")
@@ -382,9 +369,7 @@ private struct ProfileDetailEditor: View {
                 LabeledContent("settings_profile_icon") {
                     LazyVGrid(columns: Array(repeating: GridItem(.fixed(26), spacing: 6), count: 6), spacing: 6) {
                         ForEach(LaunchProfile.availableIcons, id: \.self) { icon in
-                            Button(action: {
-                                profile.iconName = icon
-                            }) {
+                            Button(action: { profile.iconName = icon }) {
                                 Image(systemName: icon)
                                     .font(.system(size: 12, weight: .medium))
                                     .foregroundStyle(profile.iconName == icon ? .white : .primary)
@@ -406,16 +391,13 @@ private struct ProfileDetailEditor: View {
             
             Section("section_display_window") {
                 Picker("settings_video_source", selection: $profile.configuration.videoSource) {
-                    Text("video_source_display").tag("display")
-                    Text("video_source_camera").tag("camera")
+                    VideoSourceOptions()
                 }
                 .pickerStyle(.segmented)
                 
                 if profile.configuration.isCameraMode {
                     Picker("label_camera_facing", selection: $profile.configuration.cameraFacing) {
-                        Text("camera_facing_back").tag("back")
-                        Text("camera_facing_front").tag("front")
-                        Text("camera_facing_external").tag("external")
+                        CameraFacingOptions()
                     }
                     Toggle("opt_camera_torch", isOn: $profile.configuration.cameraTorch)
                 }
@@ -427,8 +409,7 @@ private struct ProfileDetailEditor: View {
                 
                 if profile.configuration.recordSession {
                     Picker("label_record_format", selection: $profile.configuration.recordFormat) {
-                        Text(verbatim: "MP4").tag("mp4")
-                        Text(verbatim: "MKV").tag("mkv")
+                        RecordFormatOptions()
                     }
                 }
                 
@@ -437,16 +418,10 @@ private struct ProfileDetailEditor: View {
                     
                     if profile.configuration.newDisplay {
                         Picker("label_resolution", selection: $profile.configuration.newDisplayResolutionType) {
-                            Text("res_default").tag("default")
-                            Text(verbatim: "2560 × 1440").tag("2560x1440")
-                            Text(verbatim: "1920 × 1080").tag("1920x1080")
-                            Text(verbatim: "1080 × 1920").tag("1080x1920")
-                            Text(verbatim: "1280 × 720").tag("1280x720")
-                            Text(verbatim: "720 × 1280").tag("720x1280")
-                            Text("res_custom").tag("custom")
+                            ResolutionPresetOptions()
                         }
                         
-                        if profile.configuration.newDisplayResolutionType == "custom" {
+                        if profile.configuration.newDisplayResolutionType == .custom {
                             HStack {
                                 TextField("lbl_width", text: $profile.configuration.newDisplayCustomWidth)
                                     .frame(width: 72)
@@ -458,23 +433,15 @@ private struct ProfileDetailEditor: View {
                         }
                         
                         Picker("label_dpi", selection: $profile.configuration.newDisplayDpiType) {
-                            Text("res_default").tag("default")
-                            Text(verbatim: "160 dpi").tag("160")
-                            Text(verbatim: "240 dpi").tag("240")
-                            Text(verbatim: "320 dpi").tag("320")
-                            Text(verbatim: "420 dpi").tag("420")
-                            Text("res_custom").tag("custom")
+                            DpiPresetOptions()
                         }
                         
-                        if profile.configuration.newDisplayDpiType == "custom" {
+                        if profile.configuration.newDisplayDpiType == .custom {
                             TextField("lbl_dpi", text: $profile.configuration.newDisplayCustomDpi)
                         }
                         
                         Picker("label_ime_policy", selection: $profile.configuration.displayIMEPolicy) {
-                            Text("res_default").tag("default")
-                            Text("ime_policy_hide").tag("hide")
-                            Text("ime_policy_local").tag("local")
-                            Text("ime_policy_fallback").tag("fallback")
+                            DisplayIMEPolicyOptions()
                         }
                         
                         Toggle("opt_flex_display", isOn: $profile.configuration.flexDisplay)
@@ -497,10 +464,7 @@ private struct ProfileDetailEditor: View {
             
             Section("section_device_audio") {
                 Picker("label_audio_mode", selection: $profile.configuration.audioMode) {
-                    Text("audio_mode_forward").tag("forward")
-                    Text("audio_mode_duplicate").tag("duplicate")
-                    Text("audio_mode_device").tag("device")
-                    Text("audio_mode_mic").tag("mic")
+                    AudioModeOptions()
                 }
                 
                 if !profile.configuration.isCameraMode {
@@ -514,42 +478,19 @@ private struct ProfileDetailEditor: View {
             
             Section("section_advanced") {
                 Picker("label_orientation", selection: $profile.configuration.captureOrientation) {
-                    Text("res_default").tag("default")
-                    Text("orientation_lock_current").tag("@")
-                    Text("orientation_lock_0").tag("@0")
-                    Text("orientation_lock_90").tag("@90")
-                    Text("orientation_lock_180").tag("@180")
-                    Text("orientation_lock_270").tag("@270")
-                    Text("orientation_flip_horizontal").tag("flip0")
+                    CaptureOrientationOptions()
                 }
-                
                 Picker("label_max_fps", selection: $profile.configuration.maxFps) {
-                    Text("opt_auto").tag("auto")
-                    Text(verbatim: "30 fps").tag("30")
-                    Text(verbatim: "60 fps").tag("60")
-                    Text(verbatim: "120 fps").tag("120")
+                    MaxFpsPresetOptions()
                 }
-                
                 Picker("label_max_size", selection: $profile.configuration.maxSize) {
-                    Text("opt_unlimited").tag("unlimited")
-                    Text(verbatim: "1024 px").tag("1024")
-                    Text(verbatim: "1440 px").tag("1440")
-                    Text(verbatim: "1920 px").tag("1920")
+                    MaxSizePresetOptions()
                 }
-                
                 Picker("label_video_bitrate", selection: $profile.configuration.videoBitRate) {
-                    Text("res_default").tag("default")
-                    Text(verbatim: "4 Mbps").tag("4M")
-                    Text(verbatim: "8 Mbps").tag("8M")
-                    Text(verbatim: "16 Mbps").tag("16M")
-                    Text(verbatim: "24 Mbps").tag("24M")
+                    VideoBitRatePresetOptions()
                 }
-                
                 Picker("label_video_codec", selection: $profile.configuration.videoCodec) {
-                    Text("res_default").tag("default")
-                    Text(verbatim: "H.264").tag("h264")
-                    Text(verbatim: "H.265").tag("h265")
-                    Text(verbatim: "AV1").tag("av1")
+                    VideoCodecPresetOptions()
                 }
                 
                 if !profile.configuration.isCameraMode {
@@ -576,8 +517,7 @@ private struct ProfileDetailEditor: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                     
                     Button(action: {
-                        NSPasteboard.general.clearContents()
-                        NSPasteboard.general.setString(cliPreview, forType: .string)
+                        ClipboardService.copyString(cliPreview)
                     }) {
                         Image(systemName: "doc.on.doc")
                     }
@@ -632,9 +572,7 @@ private struct HotkeyRecorderControl: View {
             .help(Text("help_profile_hotkey"))
             
             if hotkey != nil && !isRecording {
-                Button(action: {
-                    hotkey = nil
-                }) {
+                Button(action: { hotkey = nil }) {
                     Image(systemName: "xmark.circle.fill")
                         .font(.system(size: 13))
                         .foregroundStyle(.secondary)
@@ -682,8 +620,8 @@ private struct HotkeyRecorderControl: View {
 }
 
 private struct ToolsSettingsTab: View {
-    @ObservedObject var settings: AppSettings
-    @ObservedObject var monitor: DeviceMonitor
+    @Bindable var settings: AppSettings
+    let monitor: DeviceMonitor
     
     var body: some View {
         Form {
@@ -694,7 +632,7 @@ private struct ToolsSettingsTab: View {
                 customPath: $settings.customADBPath,
                 placeholder: "settings_path_auto_placeholder",
                 onBrowse: {
-                    if let path = pickExecutable(initialPath: monitor.adbPath) {
+                    if let path = FilePicker.chooseExecutable(initialPath: monitor.adbPath) {
                         settings.customADBPath = path
                     }
                 }
@@ -707,7 +645,7 @@ private struct ToolsSettingsTab: View {
                 customPath: $settings.customScrcpyPath,
                 placeholder: "settings_path_auto_placeholder",
                 onBrowse: {
-                    if let path = pickExecutable(initialPath: monitor.scrcpyPath) {
+                    if let path = FilePicker.chooseExecutable(initialPath: monitor.scrcpyPath) {
                         settings.customScrcpyPath = path
                     }
                 }
@@ -732,20 +670,6 @@ private struct ToolsSettingsTab: View {
             }
         }
         .formStyle(.grouped)
-    }
-    
-    private func pickExecutable(initialPath: String?) -> String? {
-        let panel = NSOpenPanel()
-        panel.canChooseFiles = true
-        panel.canChooseDirectories = false
-        panel.allowsMultipleSelection = false
-        panel.showsHiddenFiles = true
-        if let initialPath {
-            panel.directoryURL = URL(fileURLWithPath: initialPath).deletingLastPathComponent()
-        } else {
-            panel.directoryURL = URL(fileURLWithPath: "/opt/homebrew/bin")
-        }
-        return panel.runModal() == .OK ? panel.url?.path : nil
     }
 }
 
@@ -795,16 +719,12 @@ private struct ToolBinarySection: View {
                         .textFieldStyle(.roundedBorder)
                         .font(.system(size: 11.5, design: .monospaced))
                     
-                    Button("btn_browse") {
-                        onBrowse()
-                    }
-                    .controlSize(.small)
+                    Button("btn_browse") { onBrowse() }
+                        .controlSize(.small)
                     
                     if !customPath.isEmpty {
-                        Button("btn_auto") {
-                            customPath = ""
-                        }
-                        .controlSize(.small)
+                        Button("btn_auto") { customPath = "" }
+                            .controlSize(.small)
                     }
                 }
             }

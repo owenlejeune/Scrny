@@ -20,10 +20,11 @@ struct ProfileAppEntity: AppEntity, Sendable {
 }
 
 struct ProfileEntityQuery: EntityQuery {
+    @Dependency var monitor: DeviceMonitor
+    
     func entities(for identifiers: [UUID]) async throws -> [ProfileAppEntity] {
         await MainActor.run {
-            let profiles = DeviceMonitor.shared?.profiles ?? []
-            return profiles
+            monitor.profiles
                 .filter { identifiers.contains($0.id) }
                 .map { ProfileAppEntity(id: $0.id, name: $0.name, summary: $0.configuration.summary, iconName: $0.iconName) }
         }
@@ -31,8 +32,7 @@ struct ProfileEntityQuery: EntityQuery {
     
     func suggestedEntities() async throws -> [ProfileAppEntity] {
         await MainActor.run {
-            let profiles = DeviceMonitor.shared?.profiles ?? []
-            return profiles.map {
+            monitor.profiles.map {
                 ProfileAppEntity(id: $0.id, name: $0.name, summary: $0.configuration.summary, iconName: $0.iconName)
             }
         }
@@ -58,10 +58,11 @@ struct DeviceAppEntity: AppEntity, Sendable {
 }
 
 struct DeviceEntityQuery: EntityQuery {
+    @Dependency var monitor: DeviceMonitor
+    
     func entities(for identifiers: [String]) async throws -> [DeviceAppEntity] {
         await MainActor.run {
-            guard let monitor = DeviceMonitor.shared else { return [] }
-            return monitor.availableDevices
+            monitor.availableDevices
                 .filter { identifiers.contains($0.id) }
                 .map { DeviceAppEntity(id: $0.id, name: monitor.displayName(for: $0), serial: $0.serial, isEmulator: $0.isEmulator) }
         }
@@ -69,8 +70,7 @@ struct DeviceEntityQuery: EntityQuery {
     
     func suggestedEntities() async throws -> [DeviceAppEntity] {
         await MainActor.run {
-            guard let monitor = DeviceMonitor.shared else { return [] }
-            return monitor.availableDevices.map {
+            monitor.availableDevices.map {
                 DeviceAppEntity(id: $0.id, name: monitor.displayName(for: $0), serial: $0.serial, isEmulator: $0.isEmulator)
             }
         }
@@ -85,14 +85,10 @@ enum ScrnyIntentError: Swift.Error, CustomLocalizedStringResourceConvertible {
     
     var localizedStringResource: LocalizedStringResource {
         switch self {
-        case .noAvailableDevice:
-            return "intent_err_no_device"
-        case .profileNotFound:
-            return "intent_err_profile_not_found"
-        case .scrcpyMissing:
-            return "err_scrcpy_not_found"
-        case .adbMissing:
-            return "err_adb_not_found"
+        case .noAvailableDevice: return "intent_err_no_device"
+        case .profileNotFound: return "intent_err_profile_not_found"
+        case .scrcpyMissing: return "err_scrcpy_not_found"
+        case .adbMissing: return "err_adb_not_found"
         }
     }
 }
@@ -102,6 +98,8 @@ struct LaunchProfileIntent: AppIntent {
     static let description = IntentDescription("intent_launch_profile_desc")
     static let openAppWhenRun = false
     
+    @Dependency var monitor: DeviceMonitor
+    
     @Parameter(title: "intent_param_profile")
     var profile: ProfileAppEntity
     
@@ -110,12 +108,11 @@ struct LaunchProfileIntent: AppIntent {
     
     func perform() async throws -> some IntentResult & ProvidesDialog {
         let message: String = try await MainActor.run {
-            guard let monitor = DeviceMonitor.shared else { throw ScrnyIntentError.noAvailableDevice }
             guard monitor.scrcpyPath != nil else { throw ScrnyIntentError.scrcpyMissing }
             guard let matchedProfile = monitor.profiles.first(where: { $0.id == profile.id }) else {
                 throw ScrnyIntentError.profileNotFound
             }
-            guard let targetDevice = resolveDevice(monitor: monitor, requested: device) else {
+            guard let targetDevice = monitor.preferredDevice(matching: device?.id) else {
                 throw ScrnyIntentError.noAvailableDevice
             }
             monitor.launchProfile(matchedProfile, for: targetDevice)
@@ -134,14 +131,15 @@ struct MirrorDeviceIntent: AppIntent {
     static let description = IntentDescription("intent_mirror_device_desc")
     static let openAppWhenRun = false
     
+    @Dependency var monitor: DeviceMonitor
+    
     @Parameter(title: "intent_param_device")
     var device: DeviceAppEntity?
     
     func perform() async throws -> some IntentResult & ProvidesDialog {
         let message: String = try await MainActor.run {
-            guard let monitor = DeviceMonitor.shared else { throw ScrnyIntentError.noAvailableDevice }
             guard monitor.scrcpyPath != nil else { throw ScrnyIntentError.scrcpyMissing }
-            guard let targetDevice = resolveDevice(monitor: monitor, requested: device) else {
+            guard let targetDevice = monitor.preferredDevice(matching: device?.id) else {
                 throw ScrnyIntentError.noAvailableDevice
             }
             monitor.launchScrcpy(for: targetDevice)
@@ -159,9 +157,10 @@ struct StopAllSessionsIntent: AppIntent {
     static let description = IntentDescription("intent_stop_all_desc")
     static let openAppWhenRun = false
     
+    @Dependency var monitor: DeviceMonitor
+    
     func perform() async throws -> some IntentResult & ProvidesDialog {
         let count: Int = await MainActor.run {
-            guard let monitor = DeviceMonitor.shared else { return 0 }
             let active = monitor.activeSessions.count
             monitor.stopAllSessions()
             return active
@@ -178,6 +177,8 @@ struct CaptureScreenshotIntent: AppIntent {
     static let description = IntentDescription("intent_screenshot_desc")
     static let openAppWhenRun = false
     
+    @Dependency var monitor: DeviceMonitor
+    
     @Parameter(title: "intent_param_device")
     var device: DeviceAppEntity?
     
@@ -186,9 +187,8 @@ struct CaptureScreenshotIntent: AppIntent {
     
     func perform() async throws -> some IntentResult & ProvidesDialog {
         let message: String = try await MainActor.run {
-            guard let monitor = DeviceMonitor.shared else { throw ScrnyIntentError.noAvailableDevice }
             guard monitor.adbPath != nil else { throw ScrnyIntentError.adbMissing }
-            guard let targetDevice = resolveDevice(monitor: monitor, requested: device) else {
+            guard let targetDevice = monitor.preferredDevice(matching: device?.id) else {
                 throw ScrnyIntentError.noAvailableDevice
             }
             monitor.captureScreenshot(for: targetDevice, saveToDisk: saveToDisk)
@@ -240,16 +240,4 @@ struct ScrnyAppShortcuts: AppShortcutsProvider {
             systemImageName: "camera.viewfinder"
         )
     }
-}
-
-@MainActor
-private func resolveDevice(monitor: DeviceMonitor, requested: DeviceAppEntity?) -> Device? {
-    if let requested, let match = monitor.availableDevices.first(where: { $0.id == requested.id }) {
-        return match
-    }
-    if let selectedID = monitor.selectedDeviceID,
-       let selected = monitor.availableDevices.first(where: { $0.id == selectedID }) {
-        return selected
-    }
-    return monitor.availableDevices.first
 }

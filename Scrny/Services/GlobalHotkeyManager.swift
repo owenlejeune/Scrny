@@ -2,7 +2,7 @@ import Foundation
 import AppKit
 import Carbon.HIToolbox
 
-struct ProfileHotkey: Codable, Equatable, Hashable {
+struct ProfileHotkey: Codable, Equatable, Hashable, Sendable {
     let keyCode: UInt32
     let modifiers: UInt32
     

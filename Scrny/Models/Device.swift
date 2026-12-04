@@ -1,6 +1,6 @@
 import Foundation
 
-struct Device: Identifiable, Equatable {
+struct Device: Identifiable, Equatable, Hashable, Sendable {
     let id: String
     let serial: String
     let status: String
@@ -44,13 +44,6 @@ struct Device: Identifiable, Equatable {
     var shortName: String {
         if let model = model {
             return model.replacingOccurrences(of: "_", with: " ")
-        }
-        return serial
-    }
-    
-    var displayName: String {
-        if model != nil {
-            return "\(shortName) (\(serial))"
         }
         return serial
     }

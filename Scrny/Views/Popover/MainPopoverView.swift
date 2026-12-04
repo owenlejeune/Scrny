@@ -8,7 +8,7 @@ struct MainPopoverView: View {
         case wireless
     }
     
-    @ObservedObject var monitor: DeviceMonitor
+    let monitor: DeviceMonitor
     @Environment(\.openSettings) private var openSettings
     @State private var destination: Destination = .root
     
@@ -144,9 +144,7 @@ struct MainPopoverView: View {
                         )
                     }
                     if let errorMessage = monitor.errorMessage {
-                        WarningCard(
-                            title: LocalizedStringKey(errorMessage)
-                        )
+                        WarningCard(title: LocalizedStringKey(errorMessage))
                     }
                 }
                 .padding(.horizontal, 10)
@@ -463,7 +461,7 @@ private struct ActiveSessionRow: View {
 }
 
 private struct ProfileMenuRow: View {
-    @ObservedObject var monitor: DeviceMonitor
+    let monitor: DeviceMonitor
     let profile: LaunchProfile
     
     @State private var isHovering = false
@@ -568,18 +566,13 @@ private struct ProfileMenuRow: View {
             
             Spacer(minLength: 4)
             
-            if let hotkey = profile.hotkey, trailingIcon == nil {
+            if let hotkey = profile.hotkey {
                 Text(verbatim: hotkey.displayString)
                     .font(.system(size: 11))
                     .foregroundStyle(.tertiary)
             }
             
             if let trailingIcon {
-                if let hotkey = profile.hotkey {
-                    Text(verbatim: hotkey.displayString)
-                        .font(.system(size: 11))
-                        .foregroundStyle(.tertiary)
-                }
                 Image(systemName: trailingIcon)
                     .font(.system(size: 10, weight: .semibold))
                     .foregroundStyle(.secondary)

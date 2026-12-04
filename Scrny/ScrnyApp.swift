@@ -3,13 +3,15 @@ import AppIntents
 
 @main
 struct ScrnyApp: App {
-    @StateObject private var settings: AppSettings
-    @StateObject private var monitor: DeviceMonitor
+    @State private var settings: AppSettings
+    @State private var monitor: DeviceMonitor
     
     init() {
         let appSettings = AppSettings()
-        _settings = StateObject(wrappedValue: appSettings)
-        _monitor = StateObject(wrappedValue: DeviceMonitor(settings: appSettings))
+        let deviceMonitor = DeviceMonitor(settings: appSettings)
+        _settings = State(initialValue: appSettings)
+        _monitor = State(initialValue: deviceMonitor)
+        AppDependencyManager.shared.add(dependency: deviceMonitor)
         ScrnyAppShortcuts.updateAppShortcutParameters()
     }
     

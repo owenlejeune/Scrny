@@ -1,7 +1,7 @@
 import SwiftUI
 
 struct AppPickerView: View {
-    @ObservedObject var monitor: DeviceMonitor
+    let monitor: DeviceMonitor
     let device: Device
     @Binding var selectedPackage: String
     @Binding var selectedName: String

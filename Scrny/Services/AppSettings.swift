@@ -1,8 +1,9 @@
 import Foundation
-import Combine
+import Observation
 import ServiceManagement
 
-class AppSettings: ObservableObject {
+@Observable
+final class AppSettings {
     private static let customADBPathKey = "scrny_custom_adb_path"
     private static let customScrcpyPathKey = "scrny_custom_scrcpy_path"
     private static let recordingsDirKey = "scrny_recordings_directory"
@@ -11,51 +12,60 @@ class AppSettings: ObservableObject {
     private static let knownDevicesKey = "scrny_known_devices"
     private static let deviceNicknamesKey = "scrny_device_nicknames"
     
-    @Published var customADBPath: String {
+    var onPollingIntervalChanged: ((Double) -> Void)?
+    var onBinaryPathsChanged: (() -> Void)?
+    
+    var customADBPath: String {
         didSet {
+            guard customADBPath != oldValue else { return }
             UserDefaults.standard.set(customADBPath, forKey: Self.customADBPathKey)
+            onBinaryPathsChanged?()
         }
     }
     
-    @Published var customScrcpyPath: String {
+    var customScrcpyPath: String {
         didSet {
+            guard customScrcpyPath != oldValue else { return }
             UserDefaults.standard.set(customScrcpyPath, forKey: Self.customScrcpyPathKey)
+            onBinaryPathsChanged?()
         }
     }
     
-    @Published var recordingsDirectoryPath: String {
+    var recordingsDirectoryPath: String {
         didSet {
             UserDefaults.standard.set(recordingsDirectoryPath, forKey: Self.recordingsDirKey)
         }
     }
     
-    @Published var pollingInterval: Double {
+    var pollingInterval: Double {
         didSet {
+            guard pollingInterval != oldValue else { return }
             UserDefaults.standard.set(pollingInterval, forKey: Self.pollingIntervalKey)
+            onPollingIntervalChanged?(pollingInterval)
         }
     }
     
-    @Published var autoLaunchProfilesByDevice: [String: UUID] {
+    var autoLaunchProfilesByDevice: [String: UUID] {
         didSet {
             let encoded = autoLaunchProfilesByDevice.mapValues { $0.uuidString }
             UserDefaults.standard.set(encoded, forKey: Self.autoLaunchMapKey)
         }
     }
     
-    @Published var knownDevices: [String: String] {
+    var knownDevices: [String: String] {
         didSet {
             UserDefaults.standard.set(knownDevices, forKey: Self.knownDevicesKey)
         }
     }
     
-    @Published var deviceNicknames: [String: String] {
+    var deviceNicknames: [String: String] {
         didSet {
             UserDefaults.standard.set(deviceNicknames, forKey: Self.deviceNicknamesKey)
         }
     }
     
-    @Published var launchAtLogin: Bool = false
-    @Published var launchAtLoginError: String? = nil
+    var launchAtLogin: Bool = false
+    var launchAtLoginError: String? = nil
     
     init() {
         let defaults = UserDefaults.standard
@@ -90,9 +100,7 @@ class AppSettings: ObservableObject {
     
     var resolvedRecordingsDirectory: URL {
         let trimmed = recordingsDirectoryPath.trimmingCharacters(in: .whitespacesAndNewlines)
-        if trimmed.isEmpty {
-            return defaultRecordingsDirectory
-        }
+        if trimmed.isEmpty { return defaultRecordingsDirectory }
         return URL(fileURLWithPath: (trimmed as NSString).expandingTildeInPath, isDirectory: true)
     }
     

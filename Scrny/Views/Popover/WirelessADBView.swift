@@ -1,7 +1,7 @@
 import SwiftUI
 
 struct WirelessADBView: View {
-    @ObservedObject var monitor: DeviceMonitor
+    let monitor: DeviceMonitor
     let onBack: () -> Void
     
     private enum Mode: Int {
@@ -26,9 +26,7 @@ struct WirelessADBView: View {
     private var resolvedConnectAddress: String {
         let host = connectHost.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !host.isEmpty else { return "" }
-        if host.contains(":") {
-            return host
-        }
+        if host.contains(":") { return host }
         let port = connectPort.trimmingCharacters(in: .whitespacesAndNewlines)
         return port.isEmpty ? "\(host):5555" : "\(host):\(port)"
     }
@@ -139,9 +137,7 @@ struct WirelessADBView: View {
                                         statusIsError = !success
                                         statusMessage = message
                                     }
-                                    if success {
-                                        onBack()
-                                    }
+                                    if success { onBack() }
                                 }
                             },
                             onRemove: {
@@ -176,9 +172,7 @@ struct WirelessADBView: View {
                         .controlSize(.small)
                         .font(.system(size: 12, design: .monospaced))
                         .focused($focusedField, equals: .connectHost)
-                        .onSubmit {
-                            submitConnect()
-                        }
+                        .onSubmit { submitConnect() }
                 }
                 
                 if !connectHost.contains(":") {
@@ -192,9 +186,7 @@ struct WirelessADBView: View {
                             .controlSize(.small)
                             .font(.system(size: 12, design: .monospaced))
                             .frame(width: 68)
-                            .onSubmit {
-                                submitConnect()
-                            }
+                            .onSubmit { submitConnect() }
                     }
                 }
             }
@@ -229,9 +221,7 @@ struct WirelessADBView: View {
                     .controlSize(.small)
                     .font(.system(size: 12, design: .monospaced))
                     .focused($focusedField, equals: .pairAddress)
-                    .onSubmit {
-                        submitPair()
-                    }
+                    .onSubmit { submitPair() }
             }
             
             VStack(alignment: .leading, spacing: 3) {
@@ -243,9 +233,7 @@ struct WirelessADBView: View {
                     .textFieldStyle(.roundedBorder)
                     .controlSize(.small)
                     .font(.system(size: 12, design: .monospaced))
-                    .onSubmit {
-                        submitPair()
-                    }
+                    .onSubmit { submitPair() }
             }
             
             Button(action: submitPair) {
@@ -269,9 +257,7 @@ struct WirelessADBView: View {
                 statusIsError = !success
                 statusMessage = message
             }
-            if success {
-                onBack()
-            }
+            if success { onBack() }
         }
     }
     
