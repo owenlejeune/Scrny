@@ -179,6 +179,7 @@ struct AppPickerView: View {
                         .font(.system(size: 11))
                         .foregroundStyle(.tertiary)
                         .multilineTextAlignment(.center)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
                 .padding(.horizontal, 20)
                 .frame(maxWidth: .infinity)

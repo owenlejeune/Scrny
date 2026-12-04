@@ -333,6 +333,7 @@ struct MainPopoverView: View {
                 .font(.system(size: 11))
                 .foregroundStyle(.tertiary)
                 .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
         }
         .padding(.horizontal, 20)
         .padding(.vertical, 24)
@@ -355,6 +356,7 @@ private struct WirelessNoticeBanner: View {
                 .font(.system(size: 11.5))
                 .foregroundStyle(.primary)
                 .lineLimit(3)
+                .fixedSize(horizontal: false, vertical: true)
             
             Spacer(minLength: 4)
             

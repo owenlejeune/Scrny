@@ -95,6 +95,7 @@ struct WirelessADBView: View {
                         .font(.system(size: 11))
                         .foregroundStyle(.primary)
                         .lineLimit(3)
+                        .fixedSize(horizontal: false, vertical: true)
                     
                     Spacer(minLength: 4)
                 }
