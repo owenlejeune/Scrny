@@ -54,11 +54,7 @@
 - **[scrcpy](https://github.com/Genymobile/scrcpy)** (`3.1+` recommended for virtual displays, app launching, audio duplication, and HID controls)
 - **Android Platform Tools (`adb`)**
 
-Install both dependencies with [Homebrew](https://brew.sh):
-
-```bash
-brew install scrcpy android-platform-tools
-```
+Install both dependencies with [Homebrew](https://brew.sh)
 
 ---
 
@@ -70,7 +66,8 @@ Scrny is not in the default Homebrew Cask repository, so tap this repository fir
 
 ```bash
 brew tap owenlejeune/scrny https://github.com/owenlejeune/Scrny
-brew install --cask --no-quarantine scrny
+brew trust owenlejeune/scrny
+brew install --cask scrny
 ```
 
 > **Note:** `--no-quarantine` avoids the first-launch Gatekeeper prompt for ad-hoc signed releases. If you omit it, clear quarantine once with `xattr -dr com.apple.quarantine /Applications/Scrny.app` or via **System Settings → Privacy & Security → Open Anyway**.
